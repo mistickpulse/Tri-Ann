@@ -633,9 +633,10 @@ dialog.sheet .newsletter-form { display: grid; gap: 14px; margin: 0; text-align:
 .cal-book-phone { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--accent-strong); }
 .cal-book .muted { margin: 0; }
 /* Restaurant fermé ou privatisé ce jour-là : ligne vide, grisée et non cliquable, avec la raison en dessous */
-.cal-book-row.is-closed { opacity: .45; cursor: not-allowed; min-height: 2.9em; }
+.cal-book-row.is-closed { flex-direction: column; align-items: flex-start; gap: 4px; cursor: not-allowed; }
 .cal-book-row.is-closed:hover { border-color: var(--line); }
-.cal-book-closed { margin: -4px 0 0 4px; color: var(--muted); }
+.cal-book-row.is-closed .cal-book-city { opacity: .45; }
+.cal-book-closed { color: var(--muted); font-weight: 500; white-space: normal; }
 
 /* ---------- L'univers Tri-Ann ---------- */
 .about { display: grid; gap: 40px; align-items: start; }

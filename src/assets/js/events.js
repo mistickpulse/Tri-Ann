@@ -110,8 +110,7 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
         <span class="cal-book-phone"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>${esc(restos[s].phone)}</span></a>`).join("")}
       ${(e.closed || []).map((s) => `<div class="cal-book-row is-closed" aria-disabled="true">
         <span class="cal-book-city"><span class="cal-dot" style="--c:${restos[s].color}"></span>${esc(restos[s].city)}</span>
-        <span class="cal-book-phone"></span></div>
-        <p class="cal-book-closed small">${esc(closedNote(s, e, date))}</p>`).join("")}
+        <span class="cal-book-closed small">${esc(closedNote(s, e, date))}</span></div>`).join("")}
       <p class="muted small">${esc(root.dataset.bookNote)}</p>
     </div>`;
     const longDate = (d) => cap(d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" }));
