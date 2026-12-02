@@ -492,9 +492,14 @@ form.addEventListener("submit", async (e) => {
     const id = idFor(all.map((x) => x.id));
     const ev = { ...draft, id, image: upload ? publicPath(id) : draft.image };
     const i = byId(all, id);
+    const old = i >= 0 ? all[i].image : null;
     if (i >= 0) all[i] = ev;
     else all.push(ev);
-    return upload ? [{ path: `${IMG_DIR}${imgName(id)}`, base64: upload.base64 }] : [];
+    const files = upload ? [{ path: `${IMG_DIR}${imgName(id)}`, base64: upload.base64 }] : [];
+    // Ancienne affiche remplacée : supprimée du dépôt si plus aucun événement ne l'utilise
+    if (old && old !== ev.image && old.startsWith("/assets/img/evenements/") && !all.some((e) => e.image === old))
+      files.push({ path: "src" + old, delete: true });
+    return files;
   }, button);
   if (out) { editing = null; $("[data-ev-editor]", view).hidden = true; renderList(); }
 });

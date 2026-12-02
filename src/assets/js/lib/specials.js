@@ -151,6 +151,15 @@ export function nameConflict(list, draft, iso) {
   return { groupId: baseId(mainOf(parts).id), live: parts.some((s) => status(s, iso) !== "archive") };
 }
 
+// Photos de spéciales devenues inutiles (après suppression ou changement de photo) : chemins dans le dépôt à supprimer.
+// Seulement celles du dossier des spéciales : les photos partagées du site (/assets/img/…) ne sont jamais touchées.
+const SPECIAL_IMG = "/assets/img/speciales/";
+export function orphanImages(before, after) {
+  const used = new Set(after.map((s) => s.image).filter(Boolean));
+  const gone = new Set(before.map((s) => s.image).filter((i) => i && i.startsWith(SPECIAL_IMG) && !used.has(i)));
+  return [...gone].map((i) => "src" + i);
+}
+
 // Supprimer une spéciale de la bibliothèque : toutes ses fiches (morceaux et anciens doublons compris).
 // Refusé tant qu'elle est à la carte ou programmée quelque part : il faut d'abord la retirer des files.
 export function deleteSpecial(list, groupId, iso) {

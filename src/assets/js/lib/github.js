@@ -41,7 +41,7 @@ export const userMessage = (err) => err?.userMessage || `Échec de la publicatio
 function checkFiles(files) {
   if (!Array.isArray(files) || !files.length) throw fail("Aucun fichier à publier", "Rien à publier.");
   for (const f of files) {
-    if (!f || !f.path || (f.json === undefined && typeof f.base64 !== "string")) throw fail(`Fichier sans contenu : ${f?.path}`, `Fichier sans contenu : ${f?.path}`);
+    if (!f || !f.path || (f.delete !== true && f.json === undefined && typeof f.base64 !== "string")) throw fail(`Fichier sans contenu : ${f?.path}`, `Fichier sans contenu : ${f?.path}`);
   }
   return files;
 }
@@ -112,6 +112,8 @@ export function createGithubClient({
       const files = checkFiles(await build(async (path) => (await readAt(path, parent)).data));
       const tree = [];
       for (const f of files) {
+        // { path, delete: true } : fichier supprimé (sha null dans l'arbre, pas de blob)
+        if (f.delete === true) { tree.push({ path: f.path, mode: "100644", type: "blob", sha: null }); continue; }
         const content = f.base64 ?? toBase64(jsonText(f.json));
         const blob = await api("POST", "/git/blobs", { content, encoding: "base64" });
         tree.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
@@ -159,10 +161,13 @@ export function createTrialClient({ seed = {}, storage = globalThis.localStorage
       const files = checkFiles(await build(async (path) => read(path).data));
       const state = load();
       const commit = "essai-" + Date.now().toString(36);
-      for (const f of files) if (f.json !== undefined) state.files[f.path] = clone(f.json);
+      for (const f of files) {
+        if (f.json !== undefined) state.files[f.path] = clone(f.json);
+        else if (f.delete === true) delete state.files[f.path];
+      }
       state.journal.unshift({
         commit, message, date: new Date().toISOString(),
-        files: files.map((f) => (f.json !== undefined ? { path: f.path } : { path: f.path, base64Length: f.base64.length })),
+        files: files.map((f) => (f.delete === true ? { path: f.path, deleted: true } : f.json !== undefined ? { path: f.path } : { path: f.path, base64Length: f.base64.length })),
       });
       state.journal = state.journal.slice(0, 30);
       try { storage.setItem(TRIAL_KEY, JSON.stringify(state)); } catch (e) { throw fail(`Essai : ${e.message}`, "Mode essai : impossible d'enregistrer sur cet appareil (navigation privée ?)."); }

@@ -116,7 +116,7 @@ import { addDays, parisToday, imageVersion } from "/assets/js/lib/dates.js";
 import {
   DEFAULT_PRICES, ALL_SLUGS, priceOf, status, currentFor, upcomingFor, replacementCandidates, validateSpecial,
   restaurantsOf, baseId, slugify, libraryItems, addToLibrary, editContent, scheduleConflicts, schedule, withdrawAt, changeDates,
-  deleteSpecial,
+  deleteSpecial, orphanImages,
 } from "/assets/js/lib/specials.js";
 
 const PATH = "src/_data/specialites.json";
@@ -374,7 +374,9 @@ async function submitContent(button) {
       if (!r.error && pic) { const path = photoFor(r.id); r.list = r.list.map((s) => s.id === r.id ? { ...s, image: path } : s); }
     }
     if (r.error) throw fail(r.error);
-    return [{ path: PATH, json: { ...data, specialites: r.list } }, ...files];
+    // Ancienne photo remplacée : supprimée du dépôt si plus aucune fiche ne l'utilise
+    const gone = orphanImages(fresh, r.list).map((path) => ({ path, delete: true }));
+    return [{ path: PATH, json: { ...data, specialites: r.list } }, ...files, ...gone];
   }, { button });
   if (!out) return;
   if (pic && image) localImages.set(image, pic.dataUrl);
@@ -514,7 +516,9 @@ async function deleteFromLibrary(groupId, button) {
     const data = (await read(PATH)) || { specialites: [] };
     const r = deleteSpecial(data.specialites || [], groupId, today());
     if (r.error) throw fail(r.error);
-    return [{ path: PATH, json: { ...data, specialites: r.list } }];
+    // Sa photo part avec elle (sauf si une autre spéciale l'utilise, ou si c'est une photo partagée du site)
+    const gone = orphanImages(data.specialites || [], r.list).map((path) => ({ path, delete: true }));
+    return [{ path: PATH, json: { ...data, specialites: r.list } }, ...gone];
   }, { button });
   if (out) { closeDialog(); await refresh(); }
 }

@@ -36,7 +36,10 @@ function fakeGithub({ files = {}, conflicts = 0, status = null, expiry = null, r
       const sha = "c" + ++n;
       const base = commits[body.parents[0]].files;
       const out = { ...base };
-      for (const e of trees[body.tree].tree) out[e.path] = Buffer.from(blobs[e.sha].content, "base64").toString("utf8");
+      for (const e of trees[body.tree].tree) {
+        if (e.sha === null) delete out[e.path]; // suppression (API GitHub : sha null)
+        else out[e.path] = Buffer.from(blobs[e.sha].content, "base64").toString("utf8");
+      }
       commits[sha] = { files: out, parents: body.parents, message: body.message };
       return res({ sha }, 201);
     }
@@ -221,4 +224,27 @@ test("pause entre deux essais après un conflit", async () => {
   const client = createGithubClient({ token: "t", repo: REPO, branch: "main", fetch: gh.fetch, retryDelays: [5, 10], sleep: async (ms) => waits.push(ms) });
   await client.publish("x", async (read) => [{ path: "src/_data/liste.json", json: await read("src/_data/liste.json") }]);
   assert.deepEqual(waits, [5, 10]);
+});
+
+test("publish : supprimer un fichier (sha null dans l'arbre, aucun blob)", async () => {
+  const gh = fakeGithub({ files: { "src/_data/liste.json": JSON.stringify({ items: ["a"] }), "src/assets/img/speciales/old.jpg": "JPEG" } });
+  const client = createGithubClient({ token: "t", repo: REPO, branch: "main", fetch: gh.fetch });
+  await client.publish("Spéciale supprimée", async () => [
+    { path: "src/_data/liste.json", json: { items: [] } },
+    { path: "src/assets/img/speciales/old.jpg", delete: true },
+  ]);
+  const blobs = gh.calls.filter((c) => c.method === "POST" && c.url.endsWith("/git/blobs"));
+  assert.equal(blobs.length, 1, "pas de blob pour un fichier supprimé");
+  const tree = gh.calls.find((c) => c.method === "POST" && c.url.endsWith("/git/trees")).body.tree;
+  assert.deepEqual(tree.find((e) => e.path.endsWith("old.jpg")), { path: "src/assets/img/speciales/old.jpg", mode: "100644", type: "blob", sha: null });
+  assert.equal("src/assets/img/speciales/old.jpg" in gh.filesAtHead(), false);
+});
+
+test("createTrialClient note une suppression au journal", async () => {
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const client = createTrialClient({ seed: { "a.json": { x: 1 } }, storage });
+  await client.publish("Suppr", async () => [{ path: "a.json", json: { x: 2 } }, { path: "img/old.jpg", delete: true }]);
+  const st = JSON.parse(store.get([...store.keys()][0]));
+  assert.deepEqual(st.journal[0].files.find((f) => f.path === "img/old.jpg"), { path: "img/old.jpg", deleted: true });
 });

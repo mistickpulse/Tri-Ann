@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_PRICES, priceOf, isVisible, status, currentFor, upcomingFor,
   replacementCandidates, applyPublish, validateSpecial, slugify, mergeCuts, archiveGroups, newSpecialId, withdraw, syncPieces, isLibraryOnly, libraryItems, addToLibrary, editContent, scheduleConflicts, schedule, withdrawAt, changeDates,
-  nameConflict, reactivate, deleteSpecial,
+  nameConflict, reactivate, deleteSpecial, orphanImages,
 } from "../src/assets/js/lib/specials.js";
 
 const SLUGS = ["moussy-le-neuf", "lagny-le-sec", "saint-maximin"];
@@ -539,4 +539,18 @@ test("deleteSpecial : supprime toutes les fiches de la spéciale, refusé si ell
   assert.equal(live.list.length, 3);
   const later = deleteSpecial([sp({ id: "x", name: "La X", from: "2026-12-20" })], "x", TODAY);
   assert.ok(later.error);
+});
+
+test("orphanImages : photos de spéciales qui ne servent plus (jamais les photos partagées du site)", () => {
+  const before = [
+    sp({ id: "a", name: "La A", image: "/assets/img/speciales/a-111.jpg" }),
+    sp({ id: "a--2026-11-01", name: "La A", image: "/assets/img/speciales/a-111.jpg" }),
+    sp({ id: "b", name: "La B", image: "/assets/img/galette-sarasin.jpg" }),
+    sp({ id: "c", name: "La C", image: "/assets/img/speciales/c.jpg" }),
+  ];
+  assert.deepEqual(orphanImages(before, before.filter((s) => s.name !== "La A")), ["src/assets/img/speciales/a-111.jpg"]);
+  assert.deepEqual(orphanImages(before, before.filter((s) => s.name !== "La B")), [], "photo hors du dossier des spéciales : gardée");
+  const photoChanged = before.map((s) => (s.name === "La C" ? { ...s, image: "/assets/img/speciales/c-222.jpg" } : s));
+  assert.deepEqual(orphanImages(before, photoChanged), ["src/assets/img/speciales/c.jpg"]);
+  assert.deepEqual(orphanImages(before, before.filter((s) => s.id !== "a--2026-11-01")), [], "encore utilisée par une autre fiche");
 });
