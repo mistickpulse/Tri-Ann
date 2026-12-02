@@ -9,7 +9,8 @@
 //                   hours: { midi?: [début, fin] | null, soir?: [début, fin] | null } (horaires),
 //                   message, message_en }]
 //     Pour `horaires` : clé absente = service habituel du jour, null = service fermé, créneau = horaires du jour
-//     (y compris ouverture exceptionnelle un jour habituellement fermé).
+//     (y compris ouverture exceptionnelle un jour habituellement fermé, mais seulement pour une exception d'un seul jour :
+//     sur une période, les services habituellement fermés le restent).
 //     Les exceptions s'appliquent dans l'ordre du tableau : la dernière l'emporte.
 // Service du midi = créneau qui commence avant 16:00, soir = à partir de 16:00.
 
@@ -58,12 +59,16 @@ export function dayInfo(data, slug, iso) {
     soir: { slots: base.filter((x) => !isLunch(x)), state: null },
   };
   for (const k of ["midi", "soir"]) s[k].state = s[k].slots.length ? "ouvert" : "ferme";
+  const usual = { midi: s.midi.slots.length > 0, soir: s.soir.slots.length > 0 };
   const exceptions = exceptionsOn(data, slug, iso);
   for (const e of exceptions) {
     if (e.type === "horaires") {
       for (const k of ["midi", "soir"]) {
         const v = e.hours?.[k];
         if (v === undefined) continue;
+        // Ouverture exceptionnelle d'un service habituellement fermé : seulement sur une exception d'un jour
+        // (« 18h–21h du 21 au 27 » ne doit pas ouvrir les dimanches et lundis de la période)
+        if (v && !usual[k] && e.from !== e.until) continue;
         s[k].slots = v ? [v] : [];
         s[k].state = v ? "ouvert" : "ferme";
       }

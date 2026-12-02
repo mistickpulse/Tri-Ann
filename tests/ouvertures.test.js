@@ -52,6 +52,15 @@ test("dayInfo : ouverture exceptionnelle un lundi", () => {
   assert.equal(d.soir, "ouvert");
 });
 
+test("dayInfo : horaires sur une période, les jours habituellement fermés restent fermés", () => {
+  const e = exc({ from: "2026-12-21", until: "2026-12-27", type: "horaires", hours: { soir: ["18:00", "21:00"] } });
+  assert.deepEqual(dayInfo(base([e]), M, "2026-12-22").slots, [["12:00", "14:00"], ["18:00", "21:00"]]); // mardi
+  const lundi = dayInfo(base([e]), M, "2026-12-21");
+  assert.deepEqual(lundi.slots, []);
+  assert.equal(lundi.soir, "ferme");
+  assert.deepEqual(dayInfo(base([e]), M, "2026-12-27").slots, []); // dimanche
+});
+
 test("dayInfo : la dernière exception l'emporte", () => {
   const a = exc({ id: "a", from: "2026-12-10", until: "2026-12-10", type: "ferme", service: "journee" });
   const b = exc({ id: "b", from: "2026-12-10", until: "2026-12-10", type: "horaires", hours: { soir: ["18:00", "20:00"] } });
@@ -68,10 +77,11 @@ test("période à cheval sur un changement d'horaires", () => {
   assert.deepEqual(baseHours(data, M, "2026-12-29"), [["12:00", "14:00"], ["19:00", "23:00"]]);
   assert.deepEqual(dayInfo(data, M, "2026-12-24").slots, [["11:30", "15:00"], ["19:00", "22:00"]]); // jeudi, ancienne base
   assert.deepEqual(dayInfo(data, M, "2026-12-25").slots, [["11:30", "15:00"], ["19:00", "22:00"]]); // vendredi, ancienne base
-  const sam = dayInfo(data, M, "2026-12-26"); // samedi, nouvelle base : samedi fermé
-  assert.deepEqual(sam.slots, [["11:30", "15:00"]]);
+  const sam = dayInfo(data, M, "2026-12-26"); // samedi, nouvelle base : samedi fermé (une période n'ouvre pas un jour fermé)
+  assert.deepEqual(sam.slots, []);
   assert.equal(sam.soir, "ferme");
-  assert.deepEqual(dayInfo(data, M, "2026-12-27").slots, [["11:30", "15:00"]]); // dimanche
+  assert.deepEqual(dayInfo(data, M, "2026-12-27").slots, []); // dimanche, fermé d'habitude
+  assert.deepEqual(dayInfo(data, M, "2026-12-29").slots, [["12:00", "14:00"], ["19:00", "23:00"]]); // après la période
 });
 
 test("weekHours : horaires habituels en vigueur, jour par jour", () => {

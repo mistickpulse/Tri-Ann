@@ -329,7 +329,11 @@ export default function (eleventyConfig) {
     }));
   });
   // Bandeaux manuels (notices) : « until » = jour de réouverture, donc masqués à partir de ce jour-là
-  eleventyConfig.addFilter("dayBefore", (d) => (d ? addDays(d instanceof Date ? d.toISOString().slice(0, 10) : String(d), -1) : ""));
+  // (une date mal écrite donne un bandeau sans date de fin plutôt qu'un build en échec)
+  eleventyConfig.addFilter("dayBefore", (d) => {
+    const iso = d instanceof Date && !isNaN(d) ? d.toISOString().slice(0, 10) : String(d ?? "");
+    return /^\d{4}-\d{2}-\d{2}$/.test(iso) && !isNaN(Date.parse(iso)) ? addDays(iso, -1) : "";
+  });
   // --- fin Ouvertures ---
 
   eleventyConfig.addGlobalData("year", () => new Date().getFullYear());
