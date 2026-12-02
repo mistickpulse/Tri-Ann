@@ -94,10 +94,17 @@
       "image": "/assets/img/crepe-dessert.jpg",
       "allergens": null,
       "etablissements": [
-        "tous"
+        "lagny-le-sec"
       ],
-      "from": "2026-10-05",
-      "until": "2026-12-01"
+      "from": "2026-12-02",
+      "until": null,
+      "archived": {
+        "from": "2026-10-05",
+        "until": "2026-12-01",
+        "etablissements": [
+          "tous"
+        ]
+      }
     },
     {
       "id": "kurunen",
@@ -137,11 +144,34 @@
       ],
       "allergensInferred": true,
       "etablissements": [
-        "moussy-le-neuf",
-        "lagny-le-sec"
+        "moussy-le-neuf"
       ],
       "from": "2026-10-08",
       "until": null
+    },
+    {
+      "id": "michel-ange--2026-12-02",
+      "type": "sucree",
+      "name": "La Michel-Ange",
+      "description": "Crêpes de froment roulées, abricots, éclats de pistache, boule de glace vanille, filet de chocolat et chantilly maison.",
+      "description_en": "Rolled wheat crêpes with apricots, crushed pistachios, a scoop of vanilla ice cream, a drizzle of chocolate and homemade whipped cream.",
+      "price": null,
+      "image": "/assets/img/speciales/michel-ange.jpg",
+      "allergens": [
+        "gluten",
+        "oeufs",
+        "lait",
+        "fruits-a-coque",
+        "sulfites"
+      ],
+      "allergensInferred": true,
+      "etablissements": [
+        "lagny-le-sec"
+      ],
+      "from": "2026-10-08",
+      "until": "2026-12-01",
+      "replacedBy": "dame-helene",
+      "untilBefore": null
     },
     {
       "id": "pimprenelle",
