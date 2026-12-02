@@ -1,6 +1,10 @@
 FORMULAIRES POUR LES DIRECTEURS DES TRI-ANN
 ===========================================
 
+IMPORTANT : les spécialités, les événements et les horaires / fermetures se modifient désormais
+directement dans l'espace équipe (tri-ann.fr/admin, onglets Spéciales, Événements, Ouvertures).
+Les formulaires 1, 2 et 3 ne servent plus. Seul le formulaire 4 (menus spéciaux) est encore à envoyer par mail.
+
 Pour toute modification du site, copiez le formulaire qui correspond dans un mail, remplissez-le,
 joignez les photos éventuelles et envoyez-le. Une demande = un mail.
 
