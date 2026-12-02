@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="/assets/css/style.css">
   <script type="application/ld+json">{{ restaurants | restaurantsLd(site, lang) | safe }}</script>
 </head>
-<body class="page-{{ pageKey }}">
+<body class="page-{{ pageKey }}" data-ouvertures="{{ ouvertures | ouverturesJson }}">
   <a class="skip" href="#main">{{ "nav.skip" | t(lang) }}</a>
   {%- if site.reviewMode %}
   <div class="review-bar" role="note" data-review-bar>
@@ -59,11 +59,18 @@
   </header>
 
   {%- set notices = collections.notices %}
-  {%- if notices.length %}
-  <div class="notices">
+  {#- Fermetures de src/_data/ouvertures.json : visibles 15 jours avant, jusqu'au dernier jour fermé (main.js tient la date à jour) #}
+  {%- set closures = ouvertures | banners(restaurants) %}
+  {%- if notices.length or closures.length %}
+  <div class="notices"{% if not notices.length and not (closures | rejectattr("hidden") | length) %} hidden{% endif %}>
     {%- for n in notices %}
-    <p class="notice" data-until="{{ n.data.until }}">{{ icon("info", 18) }}
+    <p class="notice" data-until="{{ n.data.until | dayBefore }}">{{ icon("info", 18) }}
       <span>{% if n.data.etablissements and not ("tous" in n.data.etablissements) %}<b>{% for s in n.data.etablissements %}{% for r in restaurants %}{% if r.slug == s %}{{ r.city }}{% endif %}{% endfor %}{% if not loop.last %}, {% endif %}{% endfor %} :</b> {% endif %}{{ n.data.message_en if lang == "en" and n.data.message_en else n.data.message }}</span>
+    </p>
+    {%- endfor %}
+    {%- for c in closures %}
+    <p class="notice" data-from="{{ c.showFrom }}" data-until="{{ c.until }}"{% if c.hidden %} hidden{% endif %}>{{ icon("info", 18) }}
+      <span>{% if c.cities %}<b>{{ c.cities }} :</b> {% endif %}{{ c.message_en if lang == "en" else c.message }}</span>
     </p>
     {%- endfor %}
   </div>
@@ -153,7 +160,7 @@
     </form>
   </dialog>
 
-  <script src="/assets/js/main.js" defer></script>
+  <script type="module" src="/assets/js/main.js"></script>
   {%- for s in scripts %}
   <script src="{{ s }}" defer></script>
   {%- endfor %}

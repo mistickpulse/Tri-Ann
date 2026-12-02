@@ -357,6 +357,11 @@ dialog.filter-panel::backdrop { background: rgba(0,0,0,.65); backdrop-filter: bl
 .hours th, .hours td { text-align: left; padding: 8px 0; border-bottom: 1px solid var(--line); font-weight: 400; }
 .hours td { text-align: right; }
 .hours tr.is-today th, .hours tr.is-today td { font-weight: 700; color: var(--accent-strong); }
+/* Horaires exceptionnels (src/_data/ouvertures.json) sous le tableau des horaires */
+.exceptions { margin: 0 0 14px; padding: 14px 16px; background: var(--accent-soft); border-radius: var(--radius); }
+.exceptions h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 1.05rem; }
+.exceptions h3 .ic { color: var(--accent); flex: none; }
+.exceptions ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 address { font-style: normal; margin-bottom: .6em; }
 .map-embed { aspect-ratio: 16 / 10; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface-2); display: grid; place-items: center; overflow: hidden; margin: 12px 0 20px; }
 .map-embed iframe { width: 100%; height: 100%; border: 0; }

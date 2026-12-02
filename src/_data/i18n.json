@@ -308,6 +308,30 @@
     "map": {
       "fr": "Plan",
       "en": "Map"
+    },
+    "exceptionalHours": {
+      "fr": "Horaires exceptionnels",
+      "en": "Special opening hours"
+    },
+    "privatised": {
+      "fr": "Privatisé, fermé au public",
+      "en": "Private event, closed to the public"
+    },
+    "privatisedLunch": {
+      "fr": "Privatisé le midi, fermé au public",
+      "en": "Private event at lunchtime, closed to the public"
+    },
+    "privatisedDinner": {
+      "fr": "Privatisé le soir, fermé au public",
+      "en": "Private event in the evening, closed to the public"
+    },
+    "closedLunch": {
+      "fr": "Fermé le midi",
+      "en": "Closed at lunchtime"
+    },
+    "closedDinner": {
+      "fr": "Fermé le soir",
+      "en": "Closed in the evening"
     }
   },
   "days": {

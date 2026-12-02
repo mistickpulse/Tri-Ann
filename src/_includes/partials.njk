@@ -3,7 +3,7 @@
 {%- macro mapsUrl(r) -%}https://www.google.com/maps/search/?api=1&query={{ ('Tri-Ann ' + r.city) | urlencode }}&query_place_id={{ r.placeId }}{%- endmacro -%}
 
 {%- macro restoCard(r, lang, site, withRating) -%}
-<article class="resto-card" data-hours='{{ r.hours | json }}'>
+<article class="resto-card" data-slug="{{ r.slug }}">
   <h3><a href="{{ site.routes | route('restaurant', lang, r.slug) }}">{{ r.city }}</a></h3>
   {%- if withRating %}
   {%- set g = googleReviews.places[r.placeId] if (googleReviews and googleReviews.places) else null %}
