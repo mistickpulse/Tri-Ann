@@ -139,7 +139,8 @@ async function publish(message, build, { button } = {}) {
 }
 
 // ---------- Photos : JPEG réduit dans le navigateur (≈ 1600 px, ≈ 150-350 Ko) ----------
-async function compressImage(file, { maxWidth = 1600, quality = 0.82, maxBytes = 350000 } = {}) {
+// ratio (ex. 4 / 3) : recadrée au centre à ce format, comme sur les cartes du site (sinon la photo garde son format)
+async function compressImage(file, { maxWidth = 1600, quality = 0.82, maxBytes = 350000, ratio = null } = {}) {
   const bad = (msg) => Object.assign(new Error(msg), { userMessage: msg });
   if (!file || !/^image\//.test(file.type || "")) throw bad("Ce fichier n'est pas une image (choisir une photo JPEG ou PNG).");
   let img;
@@ -151,13 +152,19 @@ async function compressImage(file, { maxWidth = 1600, quality = 0.82, maxBytes =
     } catch { throw bad("Photo illisible : l'enregistrer en JPEG puis réessayer."); }
   }
   const w0 = img.width || img.naturalWidth, h0 = img.height || img.naturalHeight;
-  const scale = Math.min(1, maxWidth / w0);
-  const width = Math.round(w0 * scale), height = Math.round(h0 * scale);
+  // Zone gardée de la photo d'origine : toute la photo, ou le plus grand rectangle centré au format demandé
+  let sx = 0, sy = 0, sw = w0, sh = h0;
+  if (ratio) {
+    if (w0 / h0 > ratio) { sw = Math.round(h0 * ratio); sx = Math.round((w0 - sw) / 2); }
+    else { sh = Math.round(w0 / ratio); sy = Math.round((h0 - sh) / 2); }
+  }
+  const scale = Math.min(1, maxWidth / sw);
+  const width = Math.round(sw * scale), height = ratio ? Math.round(sw * scale / ratio) : Math.round(sh * scale);
   const canvas = document.createElement("canvas");
   canvas.width = width; canvas.height = height;
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, width, height); // fond blanc pour les PNG transparents
-  ctx.drawImage(img, 0, 0, width, height);
+  ctx.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
   img.close?.();
   let q = quality, dataUrl;
   do { dataUrl = canvas.toDataURL("image/jpeg", q); q -= 0.08; } while (dataUrl.length * 0.75 > maxBytes && q > 0.45);

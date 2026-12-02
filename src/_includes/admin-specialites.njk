@@ -56,6 +56,7 @@
   .sp-dlg h2 { margin: 0; font: 700 1.15rem "Playfair Display", serif; }
   .sp-photo { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .sp-photo input[type=file] { flex: 1; min-width: 180px; }
+  .sp-photo-hint { margin: 6px 0 0; font-size: .85rem; }
   .sp-replace { border: 1px dashed var(--accent); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; margin: 0; }
   .sp-replace legend { font-size: .82rem; color: var(--accent); font-weight: 700; padding: 0 4px; }
   .sp-replace label { display: flex; gap: 8px; align-items: flex-start; font-size: .9rem; }
@@ -318,7 +319,8 @@ function openContent(groupId) {
       <label class="f">Description en anglais (facultatif)<textarea data-k="description_en" rows="2" placeholder="Si vide : le site anglais montre le texte français">${A.esc(s.description_en || "")}</textarea></label>
       <div class="f"><span class="muted">Photo</span><div class="sp-photo">
         <input type="file" accept="image/*" data-file>
-        <button class="btn small danger" type="button" data-nophoto hidden>Sans photo</button></div></div>
+        <button class="btn small danger" type="button" data-nophoto hidden>Sans photo</button></div>
+        <p class="muted small sp-photo-hint">Cadre du site : 1200 × 900 px (format 4:3, horizontal). Les photos sont redimensionnées et recadrées au centre automatiquement : garder le plat bien au milieu.</p></div>
       ${A.allergenPicker("sp-allergen", s.allergens || [], "Allergènes")}
       <label class="check"><input type="checkbox" data-k="noAllergen" ${Array.isArray(s.allergens) && !s.allergens.length ? "checked" : ""}> Aucun des 14 allergènes (rien de coché et case vide : « allergènes non renseignés »)</label>
     </div><div data-preview></div></div>
@@ -569,7 +571,7 @@ function wire() {
     }
     if (e.target.matches("[data-file]")) {
       const file = e.target.files[0];
-      if (file) try { st.photo = await A.compressImage(file); } catch (err) { e.target.value = ""; A.toast(err.userMessage || "Photo illisible.", "ko"); }
+      if (file) try { st.photo = await A.compressImage(file, { maxWidth: 1200, ratio: 4 / 3 }); } // format des cartes du site (4:3) catch (err) { e.target.value = ""; A.toast(err.userMessage || "Photo illisible.", "ko"); }
     }
     if (e.target.matches("[name='sp-allergen']") && e.target.checked) $("[data-k=noAllergen]", dlg).checked = false;
     if (e.target.matches("[data-k='noAllergen']") && e.target.checked) dlg.querySelectorAll("[name='sp-allergen']").forEach((i) => (i.checked = false));
