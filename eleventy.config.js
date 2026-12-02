@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { HtmlBasePlugin } from "@11ty/eleventy";
 import nunjucks from "nunjucks";
 import { parisToday } from "./src/assets/js/lib/dates.js";
-import { priceOf, isVisible, status, validateSpecial } from "./src/assets/js/lib/specials.js";
+import { priceOf, isVisible, status, validateSpecial, mergeCuts } from "./src/assets/js/lib/specials.js";
 
 export default function (eleventyConfig) {
   // Sous-dossier GitHub Pages (ex. "/Tri-Ann/"). Avec un nom de domaine perso, mettre "/".
@@ -29,6 +29,11 @@ export default function (eleventyConfig) {
       .map((s) => ({ data: { ...s, price: priceOf(s), visible: isVisible(s, today) } }));
   });
   // Au moins une spéciale visible au build (sinon message « pas de spéciale en ce moment »)
+  // Carte et catalogue (tous restaurants confondus) : une fiche coupée par un remplacement partiel = un seul plat
+  const mergedSpecials = (specials) => {
+    const today = parisToday();
+    return mergeCuts((specials || []).map((s) => s.data), today).map((d) => ({ data: { ...d, visible: isVisible(d, today) } }));
+  };
   eleventyConfig.addFilter("anyVisible", (specials) => (specials || []).some((s) => s.data.visible !== false));
   eleventyConfig.addCollection("events", (api) =>
     api
@@ -122,7 +127,7 @@ export default function (eleventyConfig) {
     const fr = (v) => (v == null ? "" : typeof v === "string" ? v : v.fr);
     const out = [];
     // v = taux de TVA proposé dans l'outil de factures : 10 % (repas, boissons sans alcool), 20 % (alcool)
-    for (const s of (specials || []).filter((s) => isVisible(s.data, parisToday()))) out.push({ g: "Spécialités du moment", n: s.data.name, d: s.data.description || "", p: s.data.price ?? null, a: s.data.allergens ?? null, v: s.data.type === "cocktail" ? 20 : 10 });
+    for (const s of mergedSpecials(specials).filter((s) => s.data.visible)) out.push({ g: "Spécialités du moment", n: s.data.name, d: s.data.description || "", p: s.data.price ?? null, a: s.data.allergens ?? null, v: s.data.type === "cocktail" ? 20 : 10 });
     for (const c of menu.categories)
       for (const sec of c.sections) {
         if (sec.type === "flavours") { for (const g of sec.groups) for (const it of g.items) out.push({ g: `${fr(c.title)} · ${fr(g.title)}`, n: fr(it.name), d: "", p: null, a: it.allergens ?? null }); continue; }
@@ -240,7 +245,7 @@ export default function (eleventyConfig) {
   };
   // Spéciales d'un type (salee / sucree / cocktail), au format d'un plat de la carte
   eleventyConfig.addFilter("specialsOfType", (specials, type, restaurants = []) =>
-    (specials || [])
+    mergedSpecials(specials)
       .filter((s) => s.data.type === type)
       .map((s) => {
         const r = s.data.etablissements;

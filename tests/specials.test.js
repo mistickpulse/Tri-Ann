@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_PRICES, priceOf, isVisible, status, currentFor, upcomingFor,
-  replacementCandidates, applyPublish, validateSpecial, slugify,
+  replacementCandidates, applyPublish, validateSpecial, slugify, mergeCuts,
 } from "../src/assets/js/lib/specials.js";
 
 const SLUGS = ["moussy-le-neuf", "lagny-le-sec", "saint-maximin"];
@@ -151,4 +151,30 @@ test("validateSpecial", () => {
 test("slugify", () => {
   assert.equal(slugify("La Crêpe d'Hélène"), "la-crepe-d-helene");
   assert.equal(slugify("  Œuf & Ça  "), "oeuf-ca");
+});
+
+test("deux coupes le même jour dans deux restaurants : ids distincts", () => {
+  let list = [sp({ id: "p", etablissements: ["tous"] })];
+  list = applyPublish(list, sp({ id: "a", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["p"]);
+  list = applyPublish(list, sp({ id: "b", from: "2026-12-10", etablissements: ["lagny-le-sec"] }), ["p"]);
+  const ids = list.map((s) => s.id);
+  assert.equal(new Set(ids).size, ids.length, ids.join(","));
+  assert.deepEqual(list.find((s) => s.id === "p").etablissements, ["saint-maximin"]);
+  for (const slug of SLUGS) assert.equal(currentFor(list, slug, TODAY).filter((s) => s.name === "La Potimarron").length, 1, slug);
+});
+
+test("mergeCuts : une fiche coupée reste un seul plat sur la carte, tous ses restaurants du jour", () => {
+  const list = applyPublish([sp({ id: "potimarron", etablissements: ["tous"] })],
+    sp({ id: "neuve", name: "La Neuve", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["potimarron"]);
+  const today = mergeCuts(list, TODAY);
+  assert.deepEqual(today.map((s) => s.id), ["potimarron", "neuve"]);
+  const p = today[0];
+  assert.deepEqual([...p.etablissements].sort(), ["lagny-le-sec", "moussy-le-neuf", "saint-maximin"]);
+  assert.equal(p.from, null);
+  assert.equal(p.until, null);
+  const later = mergeCuts(list, "2026-12-10");
+  assert.deepEqual([...later[0].etablissements].sort(), ["lagny-le-sec", "saint-maximin"]);
+  // Sans coupe : liste inchangée
+  const plain = [sp({ id: "x" }), sp({ id: "y" })];
+  assert.deepEqual(mergeCuts(plain, TODAY), plain);
 });
