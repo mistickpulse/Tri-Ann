@@ -64,11 +64,13 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
       const usual = { midi: base.some((x) => x[0] < LUNCH_END), soir: base.some((x) => x[0] >= LUNCH_END) };
       const hit = ["midi", "soir"].filter((k) => info[k] === "privatise" || (info[k] !== "ouvert" && usual[k]));
       if (!hit.length) return null;
-      if (hit.some((k) => info[k] === "privatise")) return "privatised";
+      // Privatisé : on précise le service (midi ou soir) quand un seul est privatisé
+      const priv = hit.filter((k) => info[k] === "privatise");
+      if (priv.length) return priv.length === 2 ? "privatised" : priv[0] === "midi" ? "privatisedLunch" : "privatisedDinner";
       if (info.midi !== "ouvert" && info.soir !== "ouvert") return "closed";
       return info.midi !== "ouvert" ? "closedLunch" : "closedDinner";
     }
-    const LABELS = { closed: root.dataset.closed, closedLunch: root.dataset.closedLunch, closedDinner: root.dataset.closedDinner, privatised: root.dataset.privatised };
+    const LABELS = { closed: root.dataset.closed, closedLunch: root.dataset.closedLunch, closedDinner: root.dataset.closedDinner, privatised: root.dataset.privatised, privatisedLunch: root.dataset.privatisedLunch, privatisedDinner: root.dataset.privatisedDinner };
     // [{ label, slugs }] : un seul libellé sans pastille quand il vaut pour tous les restaurants affichés
     function closuresOn(date) {
       const key = iso(date);

@@ -829,6 +829,14 @@
       "fr": "Privatisé",
       "en": "Private event"
     },
+    "privatisedLunch": {
+      "fr": "Privatisé le midi",
+      "en": "Private event at lunch"
+    },
+    "privatisedDinner": {
+      "fr": "Privatisé le soir",
+      "en": "Private event in the evening"
+    },
     "bookTitle": {
       "fr": "Réserver pour cette soirée",
       "en": "Book for this evening"
