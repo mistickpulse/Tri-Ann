@@ -27,7 +27,7 @@
 {%- endmacro -%}
 
 {%- macro specialCard(s, lang) -%}
-<article class="special-card">
+<article class="special-card"{% if s.data.from %} data-from="{{ s.data.from }}"{% endif %}{% if s.data.until %} data-until="{{ s.data.until }}"{% endif %}{% if s.data.visible === false %} hidden{% endif %}>
   {%- if s.data.image %}<img src="{{ s.data.image }}" alt="{{ s.data.name }}" loading="lazy" width="600" height="450" data-zoom>{% endif %}
   <div class="body">
     <span class="tag">{{ ("specialTypes." + s.data.type) | t(lang) }}</span>

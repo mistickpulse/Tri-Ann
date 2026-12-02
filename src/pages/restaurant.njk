@@ -76,9 +76,12 @@ scripts: ["/assets/js/events.js"]
   <div class="wrap">
     <p class="eyebrow">{{ "home.specialsEyebrow" | t(lang) }}</p>
     <h2>{{ "resto.specials" | t(lang) }}</h2>
+    <div data-specials-block>
     {%- if specials.length %}
     <div class="grid-cards">{% for s in specials %}{{ specialCard(s, lang) }}{% endfor %}</div>
-    {%- else %}<p class="muted">{{ "home.noSpecials" | t(lang) }}</p>{% endif %}
+    {%- endif %}
+    <p class="muted" data-no-specials{% if specials | anyVisible %} hidden{% endif %}>{{ "home.noSpecials" | t(lang) }}</p>
+    </div>
     {{ newsletterCta(lang) }}
   </div>
 </section>
@@ -114,3 +117,6 @@ scripts: ["/assets/js/events.js"]
     {%- endfor %}
   </div>
 </section>
+
+{#- Bascule des spéciales à leur date (module ES : la variable « scripts » de base.njk ne charge que des scripts classiques) #}
+<script type="module" src="/assets/js/specials-live.js"></script>

@@ -20,7 +20,7 @@ scripts: ["/assets/js/menu.js"]
 {%- if it.prices %}{% set basePrice = it.prices | select | last %}{% endif -%}
 {#- Boissons : à emporter seulement si « takeaway: true » -#}
 {%- set unitPrice = basePrice if (badges != "drinks" or it.takeaway) else null -%}
-<li class="dish" data-tags="{{ (it.tags or []) | join(' ') }}" data-allergens="{{ it.allergens | allergenAttr }}"{% if unitPrice %} data-price="{{ unitPrice }}" data-name="{{ it.name | tr(lang) }}"{% endif %}{% if restos %} data-restos="{{ restos }}"{% endif %}{% if it.image %} data-thumb{% endif %}>
+<li class="dish" data-tags="{{ (it.tags or []) | join(' ') }}" data-allergens="{{ it.allergens | allergenAttr }}"{% if unitPrice %} data-price="{{ unitPrice }}" data-name="{{ it.name | tr(lang) }}"{% endif %}{% if restos %} data-restos="{{ restos }}"{% endif %}{% if it.image %} data-thumb{% endif %}{% if it.from %} data-from="{{ it.from }}"{% endif %}{% if it.until %} data-until="{{ it.until }}"{% endif %}{% if it.visible === false %} hidden data-date-off{% endif %}>
   {%- if it.image %}
   <img class="dish-thumb" src="{{ it.image }}" alt="{{ it.name | tr(lang) }}" loading="lazy" width="96" height="96" data-zoom>
   <div class="dish-main">
@@ -236,3 +236,6 @@ scripts: ["/assets/js/menu.js"]
 </aside>
 
 <script type="application/json" id="takeaway-data">{{ restaurants | takeawayData | safe }}</script>
+
+{#- Bascule des spéciales à leur date (module ES : la variable « scripts » de base.njk ne charge que des scripts classiques) #}
+<script type="module" src="/assets/js/specials-live.js"></script>

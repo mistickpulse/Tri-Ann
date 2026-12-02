@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { HtmlBasePlugin } from "@11ty/eleventy";
 import nunjucks from "nunjucks";
+import { parisToday } from "./src/assets/js/lib/dates.js";
+import { priceOf, isVisible, status, validateSpecial } from "./src/assets/js/lib/specials.js";
 
 export default function (eleventyConfig) {
   // Sous-dossier GitHub Pages (ex. "/Tri-Ann/"). Avec un nom de domaine perso, mettre "/".
@@ -9,13 +11,25 @@ export default function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy({ "src/assets": "assets" });
 
   // Les contenus éditables (spéciales, événements…) ne génèrent pas de page à eux seuls
-  eleventyConfig.addCollection("specials", (api) =>
-    api
-      .getFilteredByGlob("src/content/specials/*.md")
-      .filter((s) => s.data.active !== false)
-      // Ordre d'affichage : galette salée, crêpe sucrée, puis cocktail
-      .sort((a, b) => ["salee", "sucree", "cocktail"].indexOf(a.data.type) - ["salee", "sucree", "cocktail"].indexOf(b.data.type))
-  );
+  // Spéciales : src/_data/specialites.json (modifié par l'espace équipe). Au build on garde celles en cours
+  // et à venir ; les cartes portent data-from / data-until et le navigateur les bascule le jour venu.
+  eleventyConfig.addWatchTarget("src/_data/specialites.json");
+  eleventyConfig.addCollection("specials", () => {
+    const today = parisToday();
+    const slugs = JSON.parse(readFileSync("src/_data/restaurants.json", "utf8")).map((r) => r.slug);
+    const { specialites = [] } = JSON.parse(readFileSync("src/_data/specialites.json", "utf8"));
+    const ORDER = ["salee", "sucree", "cocktail"]; // galette salée, crêpe sucrée, puis cocktail
+    return specialites
+      .filter((s) => {
+        const errors = validateSpecial(s, slugs);
+        if (errors.length) console.warn(`[specialites.json] « ${s.id} » ignorée : ${errors.join(" ")}`);
+        return !errors.length && status(s, today) !== "archive";
+      })
+      .sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))
+      .map((s) => ({ data: { ...s, price: priceOf(s), visible: isVisible(s, today) } }));
+  });
+  // Au moins une spéciale visible au build (sinon message « pas de spéciale en ce moment »)
+  eleventyConfig.addFilter("anyVisible", (specials) => (specials || []).some((s) => s.data.visible !== false));
   eleventyConfig.addCollection("events", (api) =>
     api
       .getFilteredByGlob("src/content/events/*.md")
@@ -108,7 +122,7 @@ export default function (eleventyConfig) {
     const fr = (v) => (v == null ? "" : typeof v === "string" ? v : v.fr);
     const out = [];
     // v = taux de TVA proposé dans l'outil de factures : 10 % (repas, boissons sans alcool), 20 % (alcool)
-    for (const s of specials || []) out.push({ g: "Spécialités du moment", n: s.data.name, d: s.data.description || "", p: s.data.price ?? null, a: s.data.allergens ?? null, v: s.data.type === "cocktail" ? 20 : 10 });
+    for (const s of (specials || []).filter((s) => isVisible(s.data, parisToday()))) out.push({ g: "Spécialités du moment", n: s.data.name, d: s.data.description || "", p: s.data.price ?? null, a: s.data.allergens ?? null, v: s.data.type === "cocktail" ? 20 : 10 });
     for (const c of menu.categories)
       for (const sec of c.sections) {
         if (sec.type === "flavours") { for (const g of sec.groups) for (const it of g.items) out.push({ g: `${fr(c.title)} · ${fr(g.title)}`, n: fr(it.name), d: "", p: null, a: it.allergens ?? null }); continue; }
@@ -239,6 +253,9 @@ export default function (eleventyConfig) {
           image: s.data.image || null,
           restos: !r || !r.length || r.includes("tous") ? "tous" : r.join(" "),
           availability: availability(r, restaurants),
+          from: s.data.from || null,
+          until: s.data.until || null,
+          visible: s.data.visible !== false,
         };
       })
   );
