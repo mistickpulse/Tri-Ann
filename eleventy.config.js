@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { HtmlBasePlugin } from "@11ty/eleventy";
 import nunjucks from "nunjucks";
+import { addDays, parisToday, inWindow } from "./src/assets/js/lib/dates.js";
+import { bannerOf, dateRangeText, dayText, sanitizeOuvertures, upcomingExceptions } from "./src/assets/js/lib/ouvertures.js";
 
 export default function (eleventyConfig) {
   // Sous-dossier GitHub Pages (ex. "/Tri-Ann/"). Avec un nom de domaine perso, mettre "/".
@@ -274,6 +276,61 @@ export default function (eleventyConfig) {
       })
       .join(" · ");
   });
+
+  // --- Ouvertures (src/_data/ouvertures.json, logique dans src/assets/js/lib/ouvertures.js) ---
+  // Les entrées invalides sont signalées une fois par build puis ignorées : une saisie ne casse jamais le build.
+  eleventyConfig.on("eleventy.before", () => {
+    sanitizeOuvertures(JSON.parse(readFileSync("src/_data/ouvertures.json", "utf8")));
+  });
+  const cleanOuvertures = (data) => sanitizeOuvertures(data, () => {});
+  const tx = (key, lang) => {
+    const entry = key.split(".").reduce((o, k) => (o ? o[k] : undefined), dict);
+    return entry?.[lang] ?? entry?.fr ?? key;
+  };
+  const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const slotText = ([a, b], lang) => `${fmtTime(a, lang)}–${fmtTime(b, lang)}`;
+  // Tout le JSON des ouvertures sur <body data-ouvertures> : lu par main.js (statut) et events.js (calendrier)
+  eleventyConfig.addFilter("ouverturesJson", (data) => JSON.stringify(cleanOuvertures(data)).replace(/</g, "\\u003c"));
+  // Bandeaux de fermeture pas encore terminés ; hidden = hors de la fenêtre au moment du build (main.js corrige chaque jour)
+  eleventyConfig.addFilter("banners", (data, restaurants) => {
+    const clean = cleanOuvertures(data);
+    const today = parisToday();
+    return clean.exceptions
+      .filter((e) => e.type === "ferme" && e.until >= today)
+      .map((e) => {
+        const b = bannerOf(e, clean);
+        const r = e.etablissements;
+        const all = r.includes("tous") || restaurants.every((x) => r.includes(x.slug));
+        const cities = all ? "" : restaurants.filter((x) => r.includes(x.slug)).map((x) => x.city).join(", ");
+        return { ...b, cities, hidden: !inWindow(today, b.showFrom, b.until) };
+      });
+  });
+  // Section « Horaires exceptionnels » d'une page restaurant : exceptions en cours ou à venir au build
+  eleventyConfig.addFilter("exceptionsFor", (data, slug) => {
+    const clean = cleanOuvertures(data);
+    const label = (e, lang) => {
+      if (e.type === "ferme") return tx({ journee: "resto.closed", midi: "resto.closedLunch", soir: "resto.closedDinner" }[e.service], lang);
+      if (e.type === "privatise") return tx({ journee: "resto.privatised", midi: "resto.privatisedLunch", soir: "resto.privatisedDinner" }[e.service], lang);
+      const h = e.hours || {};
+      const open = ["midi", "soir"].filter((k) => h[k]).map((k) => slotText(h[k], lang));
+      const parts = open.length ? [`${tx("resto.hours", lang)}${lang === "en" ? ":" : " :"} ${open.join(" / ")}`] : [];
+      if (h.midi === null) parts.push(tx("resto.closedLunch", lang));
+      if (h.soir === null) parts.push(tx("resto.closedDinner", lang));
+      return parts.join(" · ");
+    };
+    const dates = (e, lang) => capitalize(e.from === e.until ? dayText(e.from, lang) : dateRangeText(e.from, e.until, lang));
+    return upcomingExceptions(clean, slug, parisToday()).map((e) => ({
+      id: e.id,
+      from: e.from,
+      until: e.until,
+      dates: { fr: dates(e, "fr"), en: dates(e, "en") },
+      label: { fr: label(e, "fr"), en: label(e, "en") },
+      message: { fr: String(e.message || "").trim(), en: String(e.message_en || "").trim() || String(e.message || "").trim() },
+    }));
+  });
+  // Bandeaux manuels (notices) : « until » = jour de réouverture, donc masqués à partir de ce jour-là
+  eleventyConfig.addFilter("dayBefore", (d) => (d ? addDays(d instanceof Date ? d.toISOString().slice(0, 10) : String(d), -1) : ""));
+  // --- fin Ouvertures ---
 
   eleventyConfig.addGlobalData("year", () => new Date().getFullYear());
 

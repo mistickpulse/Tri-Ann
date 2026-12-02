@@ -35,7 +35,7 @@ scripts: ["/assets/js/events.js"]
 
 <section class="band">
   <div class="wrap resto-info">
-    <div class="info-card" data-hours='{{ r.hours | json }}'>
+    <div class="info-card" data-slug="{{ r.slug }}">
       <h2 class="h3">{{ icon("clock", 20) }} {{ "resto.hours" | t(lang) }}</h2>
       <p class="status" data-status data-lang="{{ lang }}"></p>
       <table class="hours">
@@ -46,6 +46,17 @@ scripts: ["/assets/js/events.js"]
         </tr>
         {%- endfor %}
       </table>
+      {%- set exceptions = ouvertures | exceptionsFor(r.slug) %}
+      {%- if exceptions.length %}
+      <div class="exceptions" data-exceptions>
+        <h3>{{ icon("info", 18) }} {{ "resto.exceptionalHours" | t(lang) }}</h3>
+        <ul>
+          {%- for e in exceptions %}
+          <li data-until="{{ e.until }}"><b>{{ e.dates[lang] }}</b> · {{ e.label[lang] }}{% if e.message[lang] %}<br><span class="muted">{{ e.message[lang] }}</span>{% endif %}</li>
+          {%- endfor %}
+        </ul>
+      </div>
+      {%- endif %}
       <p class="muted small">{{ "resto.booking" | t(lang) }} {{ "resto.booking" | rtag }}</p>
     </div>
     <div class="info-card">
