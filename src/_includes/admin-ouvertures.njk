@@ -103,6 +103,16 @@ let habEdit = null;   // { id, from } : horaires programmés en cours de modific
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const fmtTime = (t) => formatTime(t, "fr");
 const slotText = ([a, b]) => `${fmtTime(a)}–${fmtTime(b)}`;
+// Semaine en texte court, jours identiques regroupés : « mardi → samedi : 12h–14h · 19h–22h »
+function weekText(week) {
+  const groups = [];
+  for (const d of DAY_ORDER) {
+    const txt = (week[d] || []).length ? week[d].map(slotText).join(" · ") : "fermé";
+    const last = groups.at(-1);
+    if (last && last.txt === txt) last.days.push(d); else groups.push({ txt, days: [d] });
+  }
+  return groups.map((g) => `${g.days.length > 1 ? `${DAY_FR[g.days[0]]} → ${DAY_FR[g.days.at(-1)]}` : DAY_FR[g.days[0]]} : ${g.txt}`).join("\n");
+}
 const short = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const shortDay = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("fr-FR", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
 const slugsOf = (r) => (!r || r.includes("tous") ? ALL : r.filter((s) => ALL.includes(s)));
@@ -157,6 +167,8 @@ async function reload(full = true) {
   else updateForm();
 }
 addEventListener("triann:view", (e) => { if (e.detail === "ouvertures") reload(); });
+// Onglet déjà ouvert au chargement (dernier onglet retenu) : le signal du socle a pu partir avant ce module
+if (document.body.dataset.view === "ouvertures") queueMicrotask(() => reload());
 
 function renderRestos() {
   $("[data-ov-restos]").innerHTML = RESTOS.map((r) => `<button type="button" data-slug="${esc(r.slug)}" aria-pressed="${r.slug === slug}">${esc(r.city)}</button>`).join("");
@@ -601,6 +613,10 @@ $("[data-ov-hab]").addEventListener("click", async (ev) => {
   if (!DAY_ORDER.some((d) => hours[d].length)) errs.push("Aucun service ouvert dans la semaine : pour une fermeture, utiliser plutôt « Fermé » avec des dates.");
   $("[data-hab-errors]").innerHTML = errs.map((m) => `<li>${esc(m)}</li>`).join("");
   if (errs.length) return;
+  // Avertissement avant de remplacer les horaires habituels déjà affichés sur le site
+  const current = weekHours(data, s, from || today);
+  if (JSON.stringify(current) === JSON.stringify(hours)) { $("[data-hab-errors]").innerHTML = "<li>Ces horaires sont déjà ceux du site : rien à publier.</li>"; return; }
+  if (!confirm(`Attention, vous êtes sur le point de remplacer les horaires de ${cityOf(s)} déjà présents sur le site${from ? `, à partir du ${withYear(from)}` : ", dès maintenant"} :\n\n${weekText(current)}\n\nNouveaux horaires :\n${weekText(hours)}\n\nContinuer ?`)) return;
   const old = habEdit && data.habituels.find((h) => h.id === habEdit.id);
   const oldFrom = old?.from;
   const msg = from ? `nouveaux horaires à partir du ${short(from)}/${from.slice(0, 4)} (${cityOf(s)})` : `horaires habituels modifiés (${cityOf(s)})`;

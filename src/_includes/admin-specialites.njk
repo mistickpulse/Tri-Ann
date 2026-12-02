@@ -442,6 +442,13 @@ async function submitSchedule(button) {
   showErrors([...new Set(errors)], extra);
   if (errors.length) return;
   const replaced = [...dlg.querySelectorAll("[data-replace]:checked")].map((i) => i.dataset.replace);
+  // Avertissement avant de remplacer une spéciale déjà sur le site (pas pour une spéciale seulement programmée)
+  const live = replaced.map((id) => list.find((x) => x.id === id)).filter((s) => s && status(s, t) === "en-cours");
+  if (live.length) {
+    const what = live.map((s) => `« ${s.name} » (${cities(restaurantsOf(s).filter((r) => restaurantsOf(sched).includes(r)))})`).join(" et ");
+    const when = sched.from === t ? "dès aujourd'hui" : `à partir du ${day(sched.from, true)}`;
+    if (!confirm(`Attention, vous êtes sur le point de remplacer ${what}, déjà présente sur le site, ${when}.\n\nContinuer ?`)) return;
+  }
   const out = await A.publish(`Spéciale : ${main.name} (${cities(restaurantsOf(sched))}, à partir du ${day(sched.from, true)})`, async (read) => {
     const data = (await read(PATH)) || { specialites: [] };
     const r = schedule(data.specialites || [], st.groupId, sched, replaced, t);

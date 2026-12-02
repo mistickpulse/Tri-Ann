@@ -509,6 +509,8 @@ function start() {
   A = window.TriAnnAdmin;
   // L'ouverture de l'onglet (y compris au chargement, rejouée par le socle) recharge l'état du dépôt
   addEventListener("triann:view", (e) => { if (e.detail === "evenements") refresh(); });
+  // Onglet déjà ouvert au chargement (dernier onglet retenu) : le signal du socle a pu partir avant ce module
+  if (document.body.dataset.view === "evenements") refresh();
 }
 if (window.TriAnnAdmin) start(); else addEventListener("triann:admin-ready", start, { once: true });
 </script>{% endraw %}
