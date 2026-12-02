@@ -184,3 +184,60 @@ test("sanitizeOuvertures : écarte les entrées invalides avec un avertissement"
   assert.equal(warns.length, 1);
   assert.deepEqual(sanitizeOuvertures(undefined, () => {}), { habituels: [], exceptions: [] });
 });
+
+test("fermeture à minuit : 00:00 en fin de créneau accepté et compris par openingStatus", () => {
+  const tard = { id: "moussy-tard", etablissements: [M], from: "2026-12-01", hours: week([["12:00", "14:00"], ["19:00", "00:00"]]) };
+  const data = base([], [tard]);
+  assert.deepEqual(validateOuvertures(data), []);
+  assert.deepEqual(dayInfo(data, M, "2026-12-08").slots, [["12:00", "14:00"], ["19:00", "00:00"]]);
+  assert.equal(dayInfo(data, M, "2026-12-08").soir, "ouvert");
+  assert.deepEqual(openingStatus(data, M, { day: "2026-12-08", minutes: 23 * 60 + 30 }), { open: true, closesAt: "00:00" });
+  assert.deepEqual(openingStatus(data, M, { day: "2026-12-08", minutes: 20 * 60 }), { open: true, closesAt: "00:00" });
+  // samedi 23h59 ouvert, dimanche 0h fermé jusqu'au mardi midi
+  assert.deepEqual(openingStatus(data, M, { day: "2026-12-12", minutes: 23 * 60 + 59 }), { open: true, closesAt: "00:00" });
+  assert.deepEqual(openingStatus(data, M, { day: "2026-12-13", minutes: 0 }), { open: false, opensAt: { day: "2026-12-15", time: "12:00" } });
+  // exception « horaires » jusqu'à minuit le soir
+  const nouvelAn = exc({ from: "2026-12-31", until: "2026-12-31", type: "horaires", hours: { soir: ["19:00", "00:00"] } });
+  assert.deepEqual(validateOuvertures(base([nouvelAn])), []);
+  assert.deepEqual(openingStatus(base([nouvelAn]), M, { day: "2026-12-31", minutes: 23 * 60 }), { open: true, closesAt: "00:00" });
+  // minuit en début de créneau reste refusé (fin avant début)
+  const bad = exc({ id: "minuit", from: "2026-12-31", until: "2026-12-31", type: "horaires", hours: { soir: ["00:00", "19:00"] } });
+  assert.equal(validateOuvertures(base([bad])).length, 1);
+});
+
+test("bandeau d'une fermeture de tous les restaurants : date de réouverture", () => {
+  const f = { id: "noel", etablissements: ["tous"], from: "2026-12-22", until: "2026-12-28", type: "ferme", service: "journee", message: "", message_en: "" };
+  const reouverture = /, réouverture le mardi 29 décembre$/;
+  assert.match(bannersOn(base([f]), "2026-12-10")[0].message, reouverture);
+  // horaires habituels communs aux 3 restaurants (« tous »)
+  const commun = { habituels: [{ id: "base", etablissements: ["tous"], from: null, hours: week(both) }], exceptions: [f] };
+  assert.match(bannersOn(commun, "2026-12-10")[0].message, reouverture);
+  assert.match(bannersOn(commun, "2026-12-10")[0].message_en, /, reopening on Tuesday 29 December$/);
+  // les 3 restaurants cochés un par un
+  const trois = { ...f, etablissements: ["moussy-le-neuf", "lagny-le-sec", "saint-maximin"] };
+  assert.match(closureText(trois, commun, "fr"), reouverture);
+});
+
+test("validateOuvertures : créneau saisi dans le mauvais service", () => {
+  const errs = validateOuvertures(base([
+    exc({ id: "m", from: "2026-12-14", until: "2026-12-14", type: "horaires", hours: { midi: ["19:00", "21:00"] } }),
+    exc({ id: "s", from: "2026-12-14", until: "2026-12-14", type: "horaires", hours: { soir: ["12:00", "14:00"] } }),
+  ]));
+  assert.equal(errs.length, 2, errs.join("\n"));
+  assert.match(errs[0], /midi/i);
+  assert.match(errs[1], /soir/i);
+});
+
+test("validateOuvertures : restaurant inconnu refusé", () => {
+  const errs = validateOuvertures(base(
+    [exc({ id: "e", etablissements: ["moussy"], from: "2026-12-14", until: "2026-12-14", type: "ferme", service: "journee" })],
+    [{ id: "h", etablissements: ["paris"], from: null, hours: week(both) }],
+  ));
+  assert.equal(errs.length, 2, errs.join("\n"));
+  assert.match(errs[0], /paris/);
+  assert.match(errs[1], /moussy/);
+  const tous = exc({ etablissements: ["tous"], from: "2026-12-14", until: "2026-12-14", type: "ferme", service: "journee" });
+  assert.deepEqual(validateOuvertures(base([tous])), []);
+  // liste des restaurants fournie par l'appelant
+  assert.equal(validateOuvertures(base([tous]), { restaurants: [M] }).length, 1, "lagny-le-sec inconnu si la liste ne le contient pas");
+});
