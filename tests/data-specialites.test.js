@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validateSpecial, isVisible } from "../src/assets/js/lib/specials.js";
+import { validateSpecial } from "../src/assets/js/lib/specials.js";
 
 const read = (p) => JSON.parse(readFileSync(new URL(`../src/_data/${p}`, import.meta.url), "utf8"));
 const { specialites } = read("specialites.json");
