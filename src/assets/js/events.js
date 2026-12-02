@@ -72,8 +72,10 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
       if (per.length === shown().length && per.every((x) => x.kind === per[0].kind)) return [{ label: LABELS[per[0].kind], slugs: [] }];
       return per.map((x) => ({ label: LABELS[x.kind], slugs: [x.slug] }));
     }
+    // Fermeture d'un seul restaurant (vue « Les 3 restaurants ») : son nom est écrit, pas seulement sa pastille,
+    // pour qu'on ne lise pas « Fermé » et l'événement d'un autre restaurant comme une seule information
     const closureHtml = (list) =>
-      list.map((c) => `<span class="cal-closed">${dots(c.slugs)}${esc(c.label)}</span>`).join("");
+      list.map((c) => `<span class="cal-closed">${dots(c.slugs)}<span class="cal-closed-txt">${c.slugs.length ? `<span class="cal-closed-city">${esc(c.slugs.map((s) => restos[s].city).join(", "))}</span> ` : ""}${esc(c.label)}</span></span>`).join("");
     const closureText = (list) =>
       list.map((c) => (c.slugs.length ? `${c.label} (${c.slugs.map((s) => restos[s].city).join(", ")})` : c.label)).join(", ");
 

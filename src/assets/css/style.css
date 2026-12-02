@@ -541,6 +541,9 @@ button.cal-cell:hover { border-color: var(--accent); }
 /* Jour fermé ou privatisé (exception d'ouverture) : mention à la place des événements masqués */
 .cal-closed { display: flex; align-items: center; gap: 3px; max-width: 100%; font-size: .7rem; font-weight: 700; line-height: 1.15; color: var(--muted); text-transform: uppercase; letter-spacing: .02em; }
 .cal-closed .cal-dot { width: 7px; height: 7px; }
+.cal-closed { align-items: flex-start; }
+.cal-closed .cal-dot { margin-top: .2em; }
+.cal-closed-city { color: var(--ink); }
 .cal-cell.has-closure:not(.has-events) { background: repeating-linear-gradient(135deg, var(--bg-alt) 0 6px, transparent 6px 12px); }
 .cal-closures { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: -4px 0 10px; }
 .cal-closures .cal-closed { font-size: .78rem; }
@@ -551,6 +554,7 @@ button.cal-cell:hover { border-color: var(--accent); }
   .cal-cell { min-height: 52px; padding: 5px; }
   .cal-pill-name { display: none; }
   .cal-closed { font-size: .56rem; letter-spacing: 0; text-transform: none; overflow-wrap: anywhere; }
+  .cal-cell .cal-closed-city { display: none; } /* téléphone : cases trop étroites, la pastille suffit (nom écrit dans le détail du jour) */
 }
 .cal-detail { padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
 .cal-detail h3 { font-size: 1.2rem; margin-bottom: 10px; }
