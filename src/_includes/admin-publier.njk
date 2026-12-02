@@ -1,0 +1,199 @@
+{#- Socle commun des vues Spéciales, Événements, Ouvertures de l'espace équipe, inclus dans src/admin/outil.njk (chiffré avec lui).
+    Définit window.TriAnnAdmin (voir la fin de ce fichier) et l'événement « triann:admin-ready ».
+    Le jeton GitHub (src/_data/adminGithub.js) n'est écrit que dans cette page chiffrée.
+    Mode essai (rien n'est envoyé à GitHub) : sur localhost / 127.0.0.1 / [::1], hors https, ou sans jeton. -#}
+<style>
+  .essai { margin: 0; padding: 8px 16px; background: #3a3020; color: #f3d9a4; border-bottom: 1px solid #5a4a2c; font-size: .88rem; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+  .essai b { color: #ffe6b0; }
+  .essai .btn { margin-left: auto; }
+  .token-warn { margin: 0; padding: 8px 16px; background: #3b2220; color: var(--ko); border-bottom: 1px solid #5a302b; font-size: .88rem; font-weight: 600; }
+  /* Bandeaux du socle : seulement sur les vues qui publient (Menus et Factures restent comme avant) */
+  body[data-view="menus"] :is(.essai, .token-warn), body[data-view="factures"] :is(.essai, .token-warn) { display: none !important; }
+  .essai[hidden], .token-warn[hidden] { display: none; }
+  .toasts { position: fixed; z-index: 40; left: 50%; bottom: 16px; transform: translateX(-50%); display: grid; gap: 8px; width: min(440px, calc(100% - 32px)); pointer-events: none; }
+  .toast { pointer-events: auto; margin: 0; padding: 12px 16px; border-radius: 12px; background: var(--surface); border: 1px solid var(--accent); box-shadow: 0 14px 40px rgba(0,0,0,.55); font-weight: 600; cursor: pointer; }
+  .toast.ko { border-color: var(--ko); color: var(--ko); }
+  .btn:disabled { opacity: .6; cursor: wait; }
+  .picker { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .picker legend { font-size: .82rem; color: var(--muted); font-weight: 600; padding: 0 4px; }
+  .picker label { display: flex; gap: 6px; align-items: center; font-size: .9rem; }
+  .picker input { width: auto; }
+  .picker .all { font-weight: 700; }
+  .soon { grid-column: 1 / -1; max-width: 560px; margin: 40px auto; text-align: center; }
+  .soon h2 { font: 700 1.5rem "Playfair Display", serif; margin: 0 0 8px; }
+</style>
+
+<p class="essai" data-essai hidden><span><b>Mode essai</b> : rien n'est publié sur le site. <span data-essai-why></span></span><button class="btn small" type="button" data-essai-reset>Effacer l'essai</button></p>
+<p class="token-warn" data-token-warn hidden></p>
+<div class="toasts" data-toasts aria-live="polite"></div>
+
+<script type="application/json" id="data-github">{{ adminGithub | json | safe }}</script>
+{#- Contenus au moment du build : graine du mode essai. Absents (pas encore créés) → null. -#}
+{%- set contenus = {
+  "src/_data/specialites.json": specialites or none,
+  "src/_data/evenements.json": evenements or none,
+  "src/_data/ouvertures.json": ouvertures or none
+} %}
+{#- « < » échappé : un texte saisi contenant </script> ne doit pas casser la page #}
+<script type="application/json" id="data-contenus">{{ contenus | json | replace("<", "\\u003c") | safe }}</script>
+
+<script type="module">
+import { createGithubClient, createTrialClient, userMessage } from "/assets/js/lib/github.js";
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const readData = (id) => { const el = document.getElementById(id); const v = JSON.parse(el.textContent); el.remove(); return v; };
+const GH = readData("data-github"); // le jeton ne reste pas dans la page une fois lu
+const SEED = readData("data-contenus");
+const RESTOS = JSON.parse($("#data-restos").textContent);
+const ALLERGENS = JSON.parse($("#data-allergens").textContent);
+
+// ---------- Client : GitHub, ou essai (aucun envoi) ----------
+// Le vrai client seulement sur le site en ligne (toujours en https) : un serveur de développement
+// ouvert par son adresse réseau (http://192.168.…) reste en essai même avec prive/github.json.
+const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) || location.protocol !== "https:";
+let storage;
+try { storage = localStorage; storage.getItem("triann-essai"); } catch {
+  const m = new Map(); storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
+}
+const client = local || !GH.token
+  ? createTrialClient({ seed: SEED, storage })
+  : createGithubClient({ token: GH.token, repo: GH.repo, branch: GH.branch });
+
+if (client.mode === "essai") {
+  $("[data-essai]").hidden = false;
+  $("[data-essai-why]").textContent = local ? "(site lancé en local)" : "(pas de jeton GitHub : prévenir l'administrateur du site)";
+  $("[data-essai-reset]").addEventListener("click", () => {
+    if (!confirm("Effacer tout ce qui a été publié en essai sur cet appareil ?")) return;
+    storage.removeItem("triann-essai"); cache.clear();
+    toast("Essai effacé.");
+    dispatchEvent(new CustomEvent("triann:view", { detail: document.body.dataset.view }));
+  });
+}
+
+// ---------- Messages ----------
+function toast(text, kind = "ok") {
+  const p = document.createElement("p");
+  p.className = "toast" + (kind === "ko" ? " ko" : "");
+  p.setAttribute("role", kind === "ko" ? "alert" : "status");
+  p.textContent = text;
+  p.addEventListener("click", () => p.remove());
+  $("[data-toasts]").append(p);
+  setTimeout(() => p.remove(), kind === "ko" ? 9000 : 5000);
+}
+
+// Jeton qui expire bientôt (en-tête github-authentication-token-expiration, ex. « 2027-03-01 10:00:00 UTC »)
+function checkExpiry() {
+  const raw = client.tokenExpiry;
+  if (!raw) return;
+  const when = new Date(raw.replace(" UTC", "Z").replace(" ", "T"));
+  if (isNaN(when) || when - Date.now() > 30 * 86400000) return;
+  const el = $("[data-token-warn]");
+  el.textContent = `Le jeton GitHub expire le ${when.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })} : prévenir l'administrateur du site.`;
+  el.hidden = false;
+}
+
+// ---------- Lecture (cache par vue, vidé à chaque ouverture d'onglet et après une publication) ----------
+const cache = new Map();
+addEventListener("triann:view", () => cache.clear());
+async function load(path) {
+  if (!cache.has(path)) cache.set(path, client.readJson(path).then((r) => r.data));
+  try {
+    const data = await cache.get(path);
+    return data == null ? null : structuredClone(data);
+  } catch (e) {
+    cache.delete(path);
+    toast(userMessage(e), "ko");
+    throw e;
+  } finally {
+    checkExpiry();
+  }
+}
+
+// ---------- Publication ----------
+// build(read) renvoie [{ path, json } | { path, base64 }] ; read(path) donne l'état actuel du dépôt.
+// Renvoie { commit } si c'est publié, null en cas d'échec (le message est déjà affiché).
+// Toujours passer { button } : Safari (macOS) ne donne pas le focus au bouton cliqué.
+let busy = false;
+async function publish(message, build, { button } = {}) {
+  const btn = button || (document.activeElement?.tagName === "BUTTON" ? document.activeElement : null);
+  if (busy) { toast("Une publication est déjà en cours.", "ko"); return null; }
+  busy = true;
+  const label = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = "Publication…"; }
+  try {
+    const out = await client.publish(message, build);
+    cache.clear();
+    toast(client.mode === "essai" ? "Mode essai : enregistré sur cet appareil, rien n'est publié." : "Publié. En ligne d'ici 2 à 3 minutes.");
+    dispatchEvent(new CustomEvent("triann:published", { detail: { message, commit: out.commit } }));
+    return out;
+  } catch (e) {
+    console.error(e);
+    toast(userMessage(e), "ko");
+    return null;
+  } finally {
+    busy = false;
+    if (btn) { btn.disabled = false; btn.textContent = label; }
+    checkExpiry();
+  }
+}
+
+// ---------- Photos : JPEG réduit dans le navigateur (≈ 1600 px, ≈ 150-350 Ko) ----------
+async function compressImage(file, { maxWidth = 1600, quality = 0.82, maxBytes = 350000 } = {}) {
+  const bad = (msg) => Object.assign(new Error(msg), { userMessage: msg });
+  if (!file || !/^image\//.test(file.type || "")) throw bad("Ce fichier n'est pas une image (choisir une photo JPEG ou PNG).");
+  let img;
+  try {
+    img = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    try {
+      img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = URL.createObjectURL(file); });
+    } catch { throw bad("Photo illisible : l'enregistrer en JPEG puis réessayer."); }
+  }
+  const w0 = img.width || img.naturalWidth, h0 = img.height || img.naturalHeight;
+  const scale = Math.min(1, maxWidth / w0);
+  const width = Math.round(w0 * scale), height = Math.round(h0 * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = width; canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, width, height); // fond blanc pour les PNG transparents
+  ctx.drawImage(img, 0, 0, width, height);
+  img.close?.();
+  let q = quality, dataUrl;
+  do { dataUrl = canvas.toDataURL("image/jpeg", q); q -= 0.08; } while (dataUrl.length * 0.75 > maxBytes && q > 0.45);
+  return { base64: dataUrl.slice(dataUrl.indexOf(",") + 1), dataUrl, width, height };
+}
+
+// ---------- Composants partagés ----------
+const ALL = RESTOS.map((r) => r.slug);
+// Cases des 3 restaurants + « Les 3 ». selected : slugs, ou ["tous"].
+function restaurantPicker(name, selected = [], legend = "Restaurants") {
+  const all = selected.includes("tous") || ALL.every((s) => selected.includes(s));
+  return `<fieldset class="picker" data-resto-picker="${esc(name)}"><legend>${esc(legend)}</legend>
+    <label class="all"><input type="checkbox" data-all ${all ? "checked" : ""}> Les 3</label>
+    ${RESTOS.map((r) => `<label><input type="checkbox" name="${esc(name)}" value="${esc(r.slug)}" ${all || selected.includes(r.slug) ? "checked" : ""}> ${esc(r.city)}</label>`).join("")}
+  </fieldset>`;
+}
+// Restaurants cochés (liste de slugs) dans root
+const pickedRestaurants = (root, name) => [...root.querySelectorAll(`input[name="${CSS.escape(name)}"]:checked`)].map((i) => i.value);
+document.addEventListener("change", (e) => {
+  const box = e.target.closest?.("[data-resto-picker]"); if (!box) return;
+  const items = [...box.querySelectorAll("input[name]")];
+  if (e.target.matches("[data-all]")) items.forEach((i) => (i.checked = e.target.checked));
+  else box.querySelector("[data-all]").checked = items.every((i) => i.checked);
+});
+
+function allergenPicker(name, selected = [], legend = "Allergènes") {
+  return `<fieldset class="picker" data-allergen-picker="${esc(name)}"><legend>${esc(legend)}</legend>
+    ${ALLERGENS.map((a) => `<label><input type="checkbox" name="${esc(name)}" value="${esc(a.id)}" ${(selected || []).includes(a.id) ? "checked" : ""}> ${esc(a.fr)}</label>`).join("")}
+  </fieldset>`;
+}
+const pickedAllergens = (root, name) => [...root.querySelectorAll(`input[name="${CSS.escape(name)}"]:checked`)].map((i) => i.value);
+
+window.TriAnnAdmin = { client, load, publish, compressImage, toast, restaurantPicker, pickedRestaurants, allergenPicker, pickedAllergens, restaurants: RESTOS, allergens: ALLERGENS, esc };
+dispatchEvent(new CustomEvent("triann:admin-ready"));
+// L'onglet retenu a été ouvert avant le chargement des modules : on le signale à nouveau aux vues de contenu,
+// une fois TOUS les modules exécutés (DOMContentLoaded vient après eux), pour que leurs écouteurs existent.
+const replayView = () => { if (["specialites", "evenements", "ouvertures"].includes(document.body.dataset.view)) dispatchEvent(new CustomEvent("triann:view", { detail: document.body.dataset.view })); };
+if (document.readyState === "complete") setTimeout(replayView); else addEventListener("DOMContentLoaded", replayView, { once: true });
+</script>

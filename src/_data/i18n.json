@@ -512,8 +512,8 @@
       "en": "A question or a group booking? Write to the Tri-Ann restaurant of your choice."
     },
     "rules": {
-      "fr": "Les réservations se font uniquement par téléphone, dans nos 3 établissements. Le formulaire est réservé aux questions et aux demandes de groupe (15 personnes ou plus).",
-      "en": "Bookings are by phone only, in all 3 restaurants. This form is for questions and group requests (15 people or more)."
+      "fr": "Les réservations se font uniquement par téléphone, dans nos 3 établissements. Le formulaire est réservé aux questions, aux demandes de groupe (15 personnes ou plus), de privatisation et de séminaire.",
+      "en": "Bookings are by phone only, in all 3 restaurants. This form is for questions, group requests (15 people or more), private hire and seminars."
     },
     "restaurant": {
       "fr": "Restaurant",
@@ -548,6 +548,14 @@
         "fr": "Menu de groupe (15 personnes ou plus)",
         "en": "Group menu (15 people or more)"
       },
+      "privatisation": {
+        "fr": "Privatisation du restaurant",
+        "en": "Private hire of the restaurant"
+      },
+      "seminar": {
+        "fr": "Séminaire / repas d'entreprise",
+        "en": "Seminar / company meal"
+      },
       "menu": {
         "fr": "Question sur la carte",
         "en": "Question about the menu"
@@ -572,6 +580,26 @@
     "guestsMore": {
       "fr": "Plus de 40",
       "en": "More than 40"
+    },
+    "date": {
+      "fr": "Date souhaitée",
+      "en": "Preferred date"
+    },
+    "service": {
+      "fr": "Midi ou soir",
+      "en": "Lunch or dinner"
+    },
+    "serviceChoose": {
+      "fr": "Choisissez",
+      "en": "Choose"
+    },
+    "lunch": {
+      "fr": "Midi",
+      "en": "Lunch"
+    },
+    "dinner": {
+      "fr": "Soir",
+      "en": "Dinner"
     },
     "groupTooSmall": {
       "fr": "Les menus de groupe sont réservés aux groupes de 15 personnes ou plus. En dessous, appelez directement le restaurant pour réserver :",

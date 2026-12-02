@@ -55,6 +55,8 @@ jobs:
           ADMIN_CODE: ${{ secrets.ADMIN_CODE }}
           # IBAN des restaurants pour l'outil de factures (JSON, voir src/_data/banques.js), seulement dans la page chiffrée
           ADMIN_BANQUES: ${{ secrets.ADMIN_BANQUES }}
+          # Jeton GitHub (fine-grained, Contents lecture/écriture sur ce dépôt) pour « Publier » depuis l'espace équipe, seulement dans la page chiffrée
+          ADMIN_GITHUB_TOKEN: ${{ secrets.ADMIN_GITHUB_TOKEN }}
         run: npm run build
       # Carte en PDF (français et anglais), à partir de la carte imprimable du site
       - name: Menu PDF

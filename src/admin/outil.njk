@@ -1,5 +1,6 @@
 ---
-# Espace équipe : outil de menus (groupes, événements) et outil de factures (src/_includes/admin-factures.njk). Construit en clair dans _site/admin/_outil.html,
+# Espace équipe : outil de menus (groupes, événements), factures (src/_includes/admin-factures.njk) et contenus du site publiés sur GitHub
+# (socle src/_includes/admin-publier.njk, vues admin-specialites / admin-evenements / admin-ouvertures). Construit en clair dans _site/admin/_outil.html,
 # puis chiffré par scripts/chiffrer-admin.mjs et supprimé : il n'est jamais publié lisible.
 permalink: /admin/_outil.html
 eleventyExcludeFromCollections: true
@@ -85,9 +86,20 @@ eleventyExcludeFromCollections: true
   .tabs { display: flex; gap: 4px; margin-right: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
   .tabs button { border: 0; background: none; color: var(--muted); border-radius: 999px; padding: .35em .9em; cursor: pointer; font-weight: 600; }
   .tabs button[aria-pressed="true"] { background: var(--accent); color: #141110; }
-  /* Une seule vue à la fois : menus ou factures */
-  body:not([data-view="factures"]) .view-factures, body:not([data-view="factures"]) .only-factures,
-  body[data-view="factures"] .view-menus, body[data-view="factures"] .only-menus { display: none !important; }
+  /* Écran moyen : les 5 onglets sur leur propre ligne, sous le titre et les boutons */
+  @media (min-width: 701px) and (max-width: 1200px) {
+    .tabs { order: 9; flex-basis: 100%; margin-right: 0; }
+    .tabs button { flex: 1; }
+  }
+  /* Téléphone : les 5 onglets passent sur 2 lignes plutôt que d'élargir la page */
+  @media (max-width: 700px) {
+    .tabs { flex-wrap: wrap; border-radius: 18px; }
+    .tabs button { flex: 1 1 auto; padding: .35em .6em; }
+  }
+  /* Une seule vue à la fois : menus, factures, spéciales, événements ou ouvertures */
+  body:not([data-view="menus"]) :is(.view-menus, .only-menus), body:not([data-view="factures"]) :is(.view-factures, .only-factures),
+  body:not([data-view="specialites"]) :is(.view-specialites, .only-specialites), body:not([data-view="evenements"]) :is(.view-evenements, .only-evenements),
+  body:not([data-view="ouvertures"]) :is(.view-ouvertures, .only-ouvertures) { display: none !important; }
 
   /* Aperçu = le document remis au client (A4) */
   .sheet { --ink2: #2a211b; --muted2: #6b625b; --acc: #4f6875; background: #fbf8f3; color: var(--ink2); width: 210mm; min-height: 297mm; margin: 0 auto; padding: 16mm 16mm 14mm; box-shadow: 0 20px 60px rgba(0,0,0,.5); display: flex; flex-direction: column; font-size: 10.5pt; }
@@ -130,7 +142,7 @@ eleventyExcludeFromCollections: true
 <div class="bar">
   <img src="/assets/img/logo-96.jpg" alt="">
   <h1>Espace équipe</h1>
-  <nav class="tabs" aria-label="Outil"><button type="button" data-view="menus">Menus</button><button type="button" data-view="factures">Factures</button></nav>
+  <nav class="tabs" aria-label="Outil"><button type="button" data-view="menus">Menus</button><button type="button" data-view="factures">Factures</button><button type="button" data-view="specialites">Spéciales</button><button type="button" data-view="evenements">Événements</button><button type="button" data-view="ouvertures">Ouvertures</button></nav>
   <button class="btn only-menus" type="button" data-act="new">Nouveau</button>
   <button class="btn only-menus" type="button" data-act="save">Enregistrer</button>
   <button class="btn primary only-menus" type="button" data-act="print">Télécharger le PDF</button>
@@ -389,6 +401,10 @@ eleventyExcludeFromCollections: true
 </script>
 
 {% include "admin-factures.njk" %}
+{% include "admin-publier.njk" %}
+{% include "admin-specialites.njk" %}
+{% include "admin-evenements.njk" %}
+{% include "admin-ouvertures.njk" %}
 
 <ul class="suggest" role="listbox" hidden></ul>
 <script>
@@ -458,9 +474,10 @@ eleventyExcludeFromCollections: true
 })();
 </script>
 <script>
-// Choix de l'outil (menus / factures), retenu sur l'appareil
+// Choix de l'outil (menus, factures, spéciales, événements, ouvertures), retenu sur l'appareil
 (() => {
   const KEY = "triann-admin-vue";
+  const VIEWS = ["menus", "factures", "specialites", "evenements", "ouvertures"];
   const show = (v) => {
     document.body.dataset.view = v;
     document.querySelectorAll(".tabs [data-view]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
@@ -479,7 +496,7 @@ eleventyExcludeFromCollections: true
   addEventListener("triann:view", fit);
   document.querySelector(".tabs").addEventListener("click", (e) => { const v = e.target.closest("[data-view]")?.dataset.view; if (v) show(v); });
   let start = "menus";
-  try { start = localStorage.getItem(KEY) === "factures" ? "factures" : "menus"; } catch { /* navigation privée */ }
+  try { const v = localStorage.getItem(KEY); if (VIEWS.includes(v)) start = v; } catch { /* navigation privée */ }
   show(start);
 })();
 </script>
