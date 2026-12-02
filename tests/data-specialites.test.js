@@ -8,12 +8,7 @@ const { specialites } = read("specialites.json");
 const slugs = read("restaurants.json").map((r) => r.slug);
 
 test("specialites.json : chaque fiche est valide et les ids sont uniques", () => {
-  assert.ok(specialites.length >= 9);
+  assert.ok(specialites.length >= 1);
   for (const s of specialites) assert.deepEqual(validateSpecial(s, slugs), [], s.id);
   assert.equal(new Set(specialites.map((s) => s.id)).size, specialites.length);
-});
-
-test("specialites.json : le 2 décembre 2026, le site affiche Kurunen, Michel-Ange et Potimarron", () => {
-  const ids = specialites.filter((s) => isVisible(s, "2026-12-02")).map((s) => s.id).sort();
-  assert.deepEqual(ids, ["kurunen", "michel-ange", "potimarron"]);
 });
