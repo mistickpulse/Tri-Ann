@@ -113,10 +113,13 @@ button { font: inherit; color: inherit; }
 .quotes { display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 18px 2px 6px; scrollbar-width: none; }
 .quotes::-webkit-scrollbar { display: none; }
 .quotes:empty { display: none; }
+/* Flèches dans une marge à gauche et à droite des avis : jamais par-dessus le texte (fond opaque, .icon-btn le mettait à none) */
 .quotes-carousel { position: relative; }
-.carousel-btn { position: absolute; top: 50%; z-index: 1; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.4); }
-.carousel-btn.prev { left: -14px; transform: translateY(-50%) rotate(180deg); }
-.carousel-btn.next { right: -14px; transform: translateY(-50%); }
+@media (hover: hover) { .quotes-carousel { padding-inline: 54px; } }
+.icon-btn.carousel-btn { position: absolute; top: 50%; z-index: 1; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+.icon-btn.carousel-btn:hover { border-color: var(--accent); }
+.carousel-btn.prev { left: 0; transform: translateY(-50%) rotate(180deg); }
+.carousel-btn.next { right: 0; transform: translateY(-50%); }
 @media (hover: none) { .carousel-btn { display: none; } }
 .cal-ticker { min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 10px; margin-top: 12px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font-size: .85rem; cursor: pointer; }
 .ticker-items { min-width: 0; flex: 1; }
