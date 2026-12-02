@@ -316,6 +316,17 @@ test("syncPieces : modifier un morceau change le plat partout (pas les dates ni 
   assert.equal(list.find((s) => s.id === "a").price, null, "autre plat non touché");
 });
 
+test("withdraw : retirer une remplaçante déjà parue ne fait pas revenir la remplacée", () => {
+  // Lagny-le-Sec : la Dame Hélène remplace la Michel-Ange le jour même, puis elle est retirée
+  let list = [sp({ id: "ma", name: "La Michel-Ange", type: "sucree", from: "2026-10-08", etablissements: ["moussy-le-neuf", "lagny-le-sec"] })];
+  list = applyPublish(list, sp({ id: "dh", name: "La Dame Hélène", type: "sucree", from: TODAY, etablissements: ["lagny-le-sec"] }), ["ma"]);
+  list = withdraw(list, "dh", TODAY);
+  const piece = list.find((s) => s.id === `ma--${TODAY}`);
+  assert.equal(piece.until, "2026-12-01", "la Michel-Ange reste arrêtée à Lagny-le-Sec");
+  assert.deepEqual(currentFor(list, "lagny-le-sec", TODAY).filter((s) => s.type === "sucree"), [], "plus de sucrée à Lagny-le-Sec");
+  assert.deepEqual(currentFor(list, "moussy-le-neuf", TODAY).map((s) => s.name), ["La Michel-Ange"], "Moussy-le-Neuf inchangé");
+});
+
 test("withdraw : une spéciale déjà commencée part dans les archives (fin = hier)", () => {
   const list = withdraw([sp({ id: "n", from: "2026-11-20" })], "n", TODAY);
   assert.equal(list.find((s) => s.id === "n").until, "2026-12-01");

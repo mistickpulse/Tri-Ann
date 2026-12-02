@@ -107,7 +107,8 @@ export function applyPublish(list, draft, replacedIds = []) {
 // - déjà commencée : fin = hier (elle passe dans les archives) ;
 // - pas encore parue : elle n'a jamais été sur le site, donc pas d'archive en plus. Une ancienne spéciale remise
 //   à la carte (« archived ») retrouve ses dates d'avant ; une fiche toute neuve est supprimée.
-// Les fiches qu'elle remplaçait (fin posée par elle, pas retouchée) retrouvent la fin qu'elles avaient avant.
+// Pas encore parue : les fiches qu'elle remplaçait (fin posée par elle, pas retouchée) retrouvent la fin qu'elles
+// avaient avant. Déjà parue : elles restent arrêtées (la place reste vide).
 export function withdraw(list, id, iso) {
   const target = list.find((s) => s.id === id);
   if (!target) return list;
@@ -128,7 +129,9 @@ export function withdraw(list, id, iso) {
       const { archived, replacedBy, untilBefore, ...rest } = s;
       return [{ ...rest, ...archived }];
     }
-    if (s.replacedBy !== id || !handedOver || s.until !== handover(s, handedOver)) return [s];
+    // Seulement si elle n'était pas encore parue : une remplaçante déjà à la carte a vraiment pris la place,
+    // la retirer laisse la place vide (la remplacée reste arrêtée, elle ne revient pas toute seule)
+    if (!notYet || s.replacedBy !== id || !handedOver || s.until !== handover(s, handedOver)) return [s];
     const { replacedBy, untilBefore, ...rest } = s;
     return [{ ...rest, until: untilBefore ?? null }];
   });
