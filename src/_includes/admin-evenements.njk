@@ -1,12 +1,501 @@
 {#- Vue « Événements » de l'espace équipe, incluse dans src/admin/outil.njk (chiffrée avec lui).
-    À remplacer par la vraie vue (plan docs/superpowers/plans/2026-12-02-espace-equipe-contenus.md, tâche 11).
-    Contrat : un <main class="view-evenements"> (affiché seulement quand l'onglet est choisi), et le socle
-    window.TriAnnAdmin de admin-publier.njk (load, publish, compressImage, toast, restaurantPicker…),
-    prêt pour tout <script type="module"> placé ici ; l'événement « triann:view » (detail = "evenements") signale l'ouverture de l'onglet
-    (aussi au chargement de la page quand cet onglet était le dernier ouvert). -#}
+    Lit et publie src/_data/evenements.json (+ affiche src/assets/img/evenements/<id>.jpg) avec le socle window.TriAnnAdmin
+    (admin-publier.njk). Logique des rythmes : src/assets/js/lib/recurrence.js (la même que le calendrier du site).
+    - Liste « À venir » (prochaine date, restaurants) et « Archives » (plus aucune date) ; « Reprogrammer » préremplit et vide les dates.
+    - Affiche obligatoire pour publier depuis le formulaire. « Sauter une date » et « Arrêter » ne font qu'enlever des dates :
+      ils restent possibles sur un ancien événement sans affiche.
+    - Aperçu : 6 prochaines dates, avec les restaurants où l'événement est masqué (fermé ou privatisé ce jour-là, onglet Ouvertures). -#}
+<style>
+  .view-evenements .ev-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .view-evenements .ev-item { display: grid; grid-template-columns: 48px 1fr; gap: 4px 10px; align-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+  .view-evenements .ev-item.is-open { border-color: var(--accent); }
+  .view-evenements .ev-thumb { grid-row: span 2; width: 48px; height: 48px; border-radius: 8px; object-fit: cover; background: var(--surface); display: grid; place-items: center; color: var(--accent); }
+  .view-evenements .ev-item b { display: block; }
+  .view-evenements .ev-actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; }
+  .view-evenements .ev-skip { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .view-evenements .ev-skip input { width: auto; flex: 1 1 150px; }
+  .view-evenements .ev-noimg { display: block; color: var(--ko); font-size: .8rem; font-weight: 600; }
+  .view-evenements .ev-item .muted { display: block; }
+  .view-evenements label.f { display: flex; flex-direction: column; gap: 4px; }
+  .view-evenements .ev-when { display: grid; gap: 10px; }
+  .view-evenements .ev-when label.f { align-items: stretch; font-size: .82rem; }
+  .view-evenements .ev-when input { width: 100%; }
+  .view-evenements .ev-when .add-date input { width: auto; }
+  .view-evenements details summary { cursor: pointer; font-weight: 600; }
+  .view-evenements .ev-form { display: grid; gap: 12px; }
+  .view-evenements .hint { font-weight: 400; color: var(--muted); font-size: .78rem; }
+  .view-evenements .public { color: var(--accent); font-weight: 600; }
+  .view-evenements .icon-row { display: flex; gap: 10px; align-items: center; }
+  .view-evenements .icon-row svg { flex: none; width: 28px; height: 28px; color: var(--accent); }
+  .view-evenements .poster { display: grid; gap: 8px; border: 1px dashed var(--line); border-radius: 10px; padding: 10px; }
+  .view-evenements .poster.is-missing { border-color: var(--ko); }
+  .view-evenements .poster img { max-width: 100%; max-height: 260px; object-fit: contain; border-radius: 8px; justify-self: start; }
+  .view-evenements .chips { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; }
+  .view-evenements .chips li { display: inline-flex; gap: 4px; align-items: center; padding: 2px 4px 2px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: .85rem; }
+  .view-evenements .chips button { border: 0; background: none; color: var(--ko); cursor: pointer; font-size: 1rem; line-height: 1; padding: 2px 6px; }
+  .view-evenements .add-date { display: flex; gap: 6px; }
+  .view-evenements .add-date input { flex: 1; }
+  .view-evenements .preview { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: .9rem; }
+  .view-evenements .preview .masked { color: var(--ko); font-size: .82rem; }
+  .view-evenements .errors { margin: 0; padding: 10px 12px 10px 28px; border: 1px solid var(--ko); border-radius: 10px; color: var(--ko); font-weight: 600; }
+  .view-evenements .form-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  .view-evenements [hidden] { display: none !important; }
+  @media (max-width: 700px) { .view-evenements .row { grid-template-columns: 1fr; } }
+</style>
+
+<script type="application/json" id="data-event-icons">{{ eventIcons | json | safe }}</script>
+
 <main class="view-evenements">
-  <section class="card soon">
+  <section class="card">
     <h2>Événements</h2>
-    <p class="muted">Bientôt : cette page permettra de modifier le site directement.</p>
+    <p class="muted">Karaoké, concerts, soirées… affichés dans le calendrier du site. Un jour fermé ou privatisé (onglet Ouvertures) masque l'événement ce jour-là.</p>
+    <p><button class="btn primary" type="button" data-ev-new>+ Nouvel événement</button></p>
+    <h3 class="muted">À venir</h3>
+    <ul class="ev-list" data-ev-upcoming><li class="muted">Chargement…</li></ul>
+    <details data-ev-archives-box>
+      <summary>Archives (<span data-ev-archives-count>0</span>)</summary>
+      <p class="muted">Événements sans date à venir. « Reprogrammer » reprend tout sauf les dates.</p>
+      <ul class="ev-list" data-ev-archives></ul>
+    </details>
+  </section>
+
+  <section class="card" data-ev-editor hidden>
+    <h2 data-ev-title>Nouvel événement</h2>
+    <form class="ev-form" data-ev-form novalidate>
+      <p class="muted"><span class="public">Tout ce qui est saisi ici est visible sur le site</span> (et dans le dépôt public) : jamais de nom ni de numéro de client.</p>
+      <label class="f">Nom <span class="hint">visible sur le site</span><input name="name" required maxlength="80" placeholder="Soirée karaoké"></label>
+      <label class="f">Nom en anglais <span class="hint">facultatif</span><input name="name_en" maxlength="80" placeholder="Karaoke night"></label>
+      <div class="row">
+        <label class="f">Texte court (case du calendrier)<input name="short" required maxlength="20" placeholder="Karaoké"></label>
+        <label class="f">En anglais <span class="hint">facultatif</span><input name="short_en" maxlength="20" placeholder="Karaoke"></label>
+      </div>
+      <div class="row">
+        <label class="f">Heure de début <span class="hint">avant 16 h = service du midi</span><input type="time" name="start" step="300"></label>
+        <span></span>
+      </div>
+      <div class="row">
+        <label class="f">Heure affichée<input name="time" maxlength="40" placeholder="Dès 19h45"></label>
+        <label class="f">En anglais<input name="time_en" maxlength="40" placeholder="From 7:45 pm"></label>
+      </div>
+      <label class="f">Description <span class="hint">message visible sur le site</span><textarea name="description" maxlength="400"></textarea></label>
+      <label class="f">Description en anglais <span class="hint">message visible sur le site, facultatif</span><textarea name="description_en" maxlength="400"></textarea></label>
+      <label class="f">Picto
+        <span class="icon-row"><select name="icon" data-ev-icon></select><span data-ev-icon-preview></span></span>
+      </label>
+      <div data-ev-restos></div>
+
+      <div class="poster" data-ev-poster>
+        <label class="f">Affiche ou photo <span class="hint">obligatoire pour publier ; réduite automatiquement</span>
+          <input type="file" accept="image/*" data-ev-file></label>
+        <img data-ev-poster-img alt="Affiche" hidden>
+        <p class="muted" data-ev-poster-note></p>
+      </div>
+
+      <fieldset class="picker ev-when">
+        <legend>Quand ?</legend>
+        <label class="f">Rythme
+          <select name="rythme" data-ev-rythme>
+            <option value="date">Une seule date</option>
+            <option value="dates">Plusieurs dates</option>
+            <option value="hebdo">Chaque semaine</option>
+            <option value="bihebdo">Toutes les 2 semaines</option>
+            <option value="mensuel">Chaque mois</option>
+            <option value="texte" hidden>Sans date (texte libre, ancien format)</option>
+          </select>
+        </label>
+        <label class="f" data-r="date">Date<input type="date" name="date"></label>
+        <div data-r="dates" class="f">
+          <span>Dates</span>
+          <ul class="chips" data-ev-dates></ul>
+          <span class="add-date"><input type="date" data-ev-date-input aria-label="Date à ajouter"><button class="btn small" type="button" data-ev-date-add>Ajouter</button></span>
+        </div>
+        <div class="row" data-r="mensuel">
+          <label class="f">Le…<select name="nth">
+            <option value="1">1er</option><option value="2">2e</option><option value="3">3e</option><option value="4">4e</option><option value="-1">dernier</option>
+          </select></label>
+          <span></span>
+        </div>
+        <label class="f" data-r="hebdo bihebdo mensuel">Jour<select name="day">
+          <option value="mon">lundi</option><option value="tue">mardi</option><option value="wed">mercredi</option><option value="thu">jeudi</option>
+          <option value="fri">vendredi</option><option value="sat">samedi</option><option value="sun">dimanche</option>
+        </select></label>
+        <label class="f" data-r="bihebdo">Première date <span class="hint">puis toutes les 2 semaines</span><input type="date" name="anchor"></label>
+        <div class="row" data-r="hebdo bihebdo mensuel">
+          <label class="f">À partir du <span class="hint">facultatif</span><input type="date" name="from"></label>
+          <label class="f">Jusqu'au <span class="hint">facultatif</span><input type="date" name="until"></label>
+        </div>
+        <label class="f" data-r="texte">Texte affiché<input name="recurring" maxlength="120"></label>
+        <label class="f" data-r="texte">En anglais<input name="recurring_en" maxlength="120"></label>
+        <div data-r="hebdo bihebdo mensuel dates" class="f">
+          <span>Dates sautées <span class="hint">pas d'événement ces jours-là, la série continue</span></span>
+          <ul class="chips" data-ev-skips></ul>
+          <span class="add-date"><input type="date" data-ev-skip-input aria-label="Date à sauter"><button class="btn small" type="button" data-ev-skip-add>Sauter cette date</button></span>
+        </div>
+      </fieldset>
+
+      <label class="f">Mot-clé des avis Google <span class="hint">facultatif : les avis qui contiennent ce mot (ex. « karaok ») s'affichent avec l'événement</span><input name="avis" maxlength="30"></label>
+
+      <div>
+        <h3 class="muted">Aperçu : prochaines dates</h3>
+        <ul class="preview" data-ev-preview></ul>
+      </div>
+      <ul class="errors" data-ev-errors hidden></ul>
+      <div class="form-actions">
+        <button class="btn primary" type="submit" data-ev-publish>Publier</button>
+        <button class="btn" type="button" data-ev-cancel>Annuler</button>
+      </div>
+    </form>
   </section>
 </main>
+
+{% raw %}<script type="module">
+import { parisToday, addDays } from "/assets/js/lib/dates.js";
+import { dayText } from "/assets/js/lib/ouvertures.js";
+import { occurrences, nextOccurrence, isArchived, restaurantsOf, restaurantsOn, validateEvent } from "/assets/js/lib/recurrence.js";
+import { slugify } from "/assets/js/lib/specials.js";
+
+const FILE = "src/_data/evenements.json";
+const OUV = "src/_data/ouvertures.json";
+const IMG_DIR = "src/assets/img/evenements/";
+const $ = (s, el = document) => el.querySelector(s);
+const view = $(".view-evenements");
+const ICONS = JSON.parse(document.getElementById("data-event-icons").textContent);
+const iconSvg = (name, size = 24) => (ICONS[name] && name !== "_info"
+  ? `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>` : "");
+const DAY_FR = { mon: "lundi", tue: "mardi", wed: "mercredi", thu: "jeudi", fri: "vendredi", sat: "samedi", sun: "dimanche" };
+const NTH_FR = { 1: "1er", 2: "2e", 3: "3e", 4: "4e", "-1": "dernier" };
+
+let A; // window.TriAnnAdmin
+let list = []; // événements (état du dépôt)
+let ouvertures = { habituels: [], exceptions: [] };
+let editing = null; // { id|null, dates: [], skip: [], image, upload: {base64,dataUrl}|null, timeTouched }
+
+const allSlugs = () => A.restaurants.map((r) => r.slug);
+const cityOf = (slug) => A.restaurants.find((r) => r.slug === slug)?.city || slug;
+const cities = (slugs) => slugs.map(cityOf).join(", ");
+const today = () => parisToday();
+const fmt = (iso) => dayText(iso, "fr");
+const fmtYear = (iso) => `${fmt(iso)}${iso.slice(0, 4) !== today().slice(0, 4) ? " " + iso.slice(0, 4) : ""}`;
+
+function rythmeText(ev) {
+  const r = ev.rythme || {};
+  switch (r.type) {
+    case "date": return `Le ${fmtYear(r.date)}`;
+    case "dates": return `${r.dates.length} date${r.dates.length > 1 ? "s" : ""}`;
+    case "hebdo": return `Tous les ${DAY_FR[r.day]}s`;
+    case "bihebdo": return `Un ${DAY_FR[r.day]} sur deux`;
+    case "mensuel": return `Le ${NTH_FR[r.nth]} ${DAY_FR[r.day]} du mois`;
+    case "texte": return r.recurring || "Sans date";
+    default: return "";
+  }
+}
+
+// ---------- Liste ----------
+function thumb(ev) {
+  if (ev.image) return `<img class="ev-thumb" src="${A.esc(ev.image)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ev-thumb',textContent:'🖼'}))">`;
+  return `<span class="ev-thumb">${iconSvg(ev.icon) || "•"}</span>`;
+}
+function itemHtml(ev, archived) {
+  const next = nextOccurrence(ev, today());
+  const recurring = ["hebdo", "bihebdo", "mensuel", "dates"].includes(ev.rythme?.type);
+  const when = archived ? rythmeText(ev) : `${rythmeText(ev)}${next ? ` · prochaine : ${fmtYear(next)}` : ""}`;
+  return `<li class="ev-item${editing?.id === ev.id ? " is-open" : ""}" data-id="${A.esc(ev.id)}">
+    ${thumb(ev)}
+    <div><b>${A.esc(ev.name)}</b><span class="muted">${A.esc(when)} · ${A.esc(cities(restaurantsOf(ev, allSlugs())))}</span>
+      ${ev.image ? "" : `<span class="ev-noimg">Sans affiche : à ajouter pour republier</span>`}</div>
+    <div class="ev-actions">
+      ${archived
+        ? `<button class="btn small" type="button" data-act="reprogram">Reprogrammer</button>`
+        : `<button class="btn small" type="button" data-act="edit">Modifier</button>
+           ${recurring && next ? `<button class="btn small" type="button" data-act="skip">Sauter une date</button>` : ""}
+           ${ev.rythme?.type !== "texte" ? `<button class="btn small danger" type="button" data-act="stop">Arrêter</button>` : ""}`}
+    </div>
+    <div class="ev-skip" data-skip-box hidden>
+      <select data-skip-date aria-label="Date à sauter">${occurrences(ev, today(), addDays(today(), 120)).slice(0, 12).map((d) => `<option value="${d}">${A.esc(fmtYear(d))}</option>`).join("")}</select>
+      <button class="btn small primary" type="button" data-act="skip-publish">Publier : pas d'événement ce jour-là</button>
+    </div>
+  </li>`;
+}
+function renderList() {
+  const t = today();
+  const upcoming = list.filter((e) => !isArchived(e, t))
+    .sort((a, b) => (nextOccurrence(a, t) || "9999").localeCompare(nextOccurrence(b, t) || "9999"));
+  const archives = list.filter((e) => isArchived(e, t))
+    .sort((a, b) => (lastDate(b) || "").localeCompare(lastDate(a) || ""));
+  $("[data-ev-upcoming]", view).innerHTML = upcoming.length ? upcoming.map((e) => itemHtml(e, false)).join("") : `<li class="muted">Aucun événement à venir.</li>`;
+  $("[data-ev-archives]", view).innerHTML = archives.map((e) => itemHtml(e, true)).join("") || `<li class="muted">Aucune archive.</li>`;
+  $("[data-ev-archives-count]", view).textContent = archives.length;
+}
+// Dernière date connue (tri des archives)
+function lastDate(ev) {
+  const r = ev.rythme || {};
+  if (r.type === "date") return r.date;
+  if (r.type === "dates") return [...r.dates].sort().at(-1);
+  return ev.until || null;
+}
+
+async function refresh() {
+  try {
+    const [data, ouv] = await Promise.all([A.load(FILE), A.load(OUV)]);
+    list = Array.isArray(data?.evenements) ? data.evenements : [];
+    ouvertures = ouv || { habituels: [], exceptions: [] };
+  } catch { list = []; }
+  renderList();
+  if (editing) renderPreview();
+}
+
+// ---------- Publication ----------
+const byId = (arr, id) => arr.findIndex((e) => e.id === id);
+async function publishChange(message, change, button) {
+  const out = await A.publish(message, async (read) => {
+    const fresh = (await read(FILE)) || { evenements: [] };
+    const evenements = Array.isArray(fresh.evenements) ? fresh.evenements : [];
+    const extra = change(evenements) || [];
+    return [{ path: FILE, json: { ...fresh, evenements } }, ...extra];
+  }, { button });
+  if (out) await refresh();
+  return out;
+}
+
+// Actions qui ne font qu'enlever des dates : sans affiche obligatoire
+view.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const li = b.closest("[data-id]"); const ev = list.find((x) => x.id === li.dataset.id); if (!ev) return;
+  const act = b.dataset.act;
+  if (act === "edit") return openEditor(ev, false);
+  if (act === "reprogram") return openEditor(ev, true);
+  if (act === "skip") { const box = $("[data-skip-box]", li); box.hidden = !box.hidden; return; }
+  if (act === "skip-publish") {
+    const d = $("[data-skip-date]", li).value; if (!d) return;
+    await publishChange(`Événement : ${ev.name}, pas le ${fmtYear(d)}`, (all) => {
+      const i = byId(all, ev.id); if (i < 0) throw Object.assign(new Error("gone"), { userMessage: "Cet événement a été supprimé entre-temps." });
+      all[i] = { ...all[i], skip: [...new Set([...(all[i].skip || []), d])].sort() };
+    }, b);
+    return;
+  }
+  if (act === "stop") {
+    const until = addDays(today(), -1);
+    if (!confirm(`Arrêter « ${ev.name} » ? Il disparaît du calendrier dès aujourd'hui et passe dans les archives.`)) return;
+    await publishChange(`Événement arrêté : ${ev.name}`, (all) => {
+      const i = byId(all, ev.id); if (i < 0) return;
+      const from = all[i].from && all[i].from > until ? until : all[i].from || null;
+      all[i] = { ...all[i], from, until };
+    }, b);
+  }
+});
+
+// ---------- Formulaire ----------
+const form = $("[data-ev-form]", view);
+const F = (n) => form.elements[n];
+const iconSelect = $("[data-ev-icon]", view);
+iconSelect.innerHTML = Object.keys(ICONS).filter((k) => k !== "_info").map((k) => `<option value="${k}">${{ mic: "Micro (karaoké)", guitar: "Guitare (concert)", drum: "Batterie", music: "Musique", party: "Fête" }[k] || k}</option>`).join("");
+const showIcon = () => ($("[data-ev-icon-preview]", view).innerHTML = iconSvg(iconSelect.value, 28));
+iconSelect.addEventListener("change", showIcon);
+
+// « 19:45 » → « Dès 19h45 » / « From 7:45 pm »
+function timeTexts(start) {
+  if (!start) return ["", ""];
+  const [h, m] = start.split(":").map(Number);
+  const fr = `Dès ${h}h${m ? String(m).padStart(2, "0") : ""}`;
+  const h12 = h % 12 || 12;
+  const en = `From ${h12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "am" : "pm"}`;
+  return [fr, en];
+}
+F("start").addEventListener("input", () => {
+  if (editing.timeTouched) return;
+  [F("time").value, F("time_en").value] = timeTexts(F("start").value);
+});
+for (const n of ["time", "time_en"]) F(n).addEventListener("input", () => (editing.timeTouched = true));
+
+function showRythme() {
+  const type = F("rythme").value;
+  form.querySelectorAll("[data-r]").forEach((el) => (el.hidden = !el.dataset.r.split(" ").includes(type)));
+}
+F("rythme").addEventListener("change", () => { showRythme(); renderPreview(); });
+
+function chips(listEl, dates, onRemove) {
+  listEl.innerHTML = dates.length
+    ? dates.map((d) => `<li>${A.esc(fmtYear(d))}<button type="button" data-remove="${d}" aria-label="Retirer le ${A.esc(fmtYear(d))}">×</button></li>`).join("")
+    : `<li class="muted" style="border:0;padding:0">Aucune</li>`;
+  listEl.onclick = (e) => { const x = e.target.closest("[data-remove]"); if (x) onRemove(x.dataset.remove); };
+}
+function renderDates() {
+  chips($("[data-ev-dates]", view), editing.dates, (d) => { editing.dates = editing.dates.filter((x) => x !== d); renderDates(); renderPreview(); });
+  chips($("[data-ev-skips]", view), editing.skip, (d) => { editing.skip = editing.skip.filter((x) => x !== d); renderDates(); renderPreview(); });
+}
+function addFrom(inputSel, key) {
+  const input = $(inputSel, view);
+  if (!input.value) { input.focus(); return; }
+  editing[key] = [...new Set([...editing[key], input.value])].sort();
+  input.value = "";
+  renderDates(); renderPreview();
+}
+$("[data-ev-date-add]", view).addEventListener("click", () => addFrom("[data-ev-date-input]", "dates"));
+$("[data-ev-skip-add]", view).addEventListener("click", () => addFrom("[data-ev-skip-input]", "skip"));
+
+function renderPoster() {
+  const src = editing.upload?.dataUrl || editing.image;
+  const img = $("[data-ev-poster-img]", view);
+  img.hidden = !src;
+  if (src) { img.src = src; img.onerror = () => (img.hidden = true); }
+  $("[data-ev-poster-note]", view).textContent = editing.upload ? "Nouvelle affiche, envoyée à la publication."
+    : editing.image ? "Affiche actuelle. Choisir un fichier pour la remplacer."
+    : "Pas encore d'affiche : elle est obligatoire pour publier.";
+  $("[data-ev-poster]", view).classList.toggle("is-missing", !src);
+}
+$("[data-ev-file]", view).addEventListener("change", async (e) => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    editing.upload = await A.compressImage(file);
+    renderPoster();
+  } catch (err) {
+    A.toast(err.userMessage || "Photo illisible.", "ko");
+    e.target.value = "";
+  }
+});
+
+// L'événement tel que saisi (image = chemin public final si une affiche est choisie)
+function readForm() {
+  const v = (n) => F(n).value.trim();
+  const type = F("rythme").value;
+  const rythme = {
+    date: { type, date: v("date") },
+    dates: { type, dates: [...editing.dates] },
+    hebdo: { type, day: v("day") },
+    bihebdo: { type, day: v("day"), anchor: v("anchor") },
+    mensuel: { type, day: v("day"), nth: Number(v("nth")) },
+    texte: { type, recurring: v("recurring"), recurring_en: v("recurring_en") },
+  }[type];
+  const recurring = ["hebdo", "bihebdo", "mensuel"].includes(type);
+  const ev = {
+    id: editing.id || null,
+    kind: "evenement",
+    name: v("name"), name_en: v("name_en"), short: v("short"), short_en: v("short_en"),
+    description: v("description"), description_en: v("description_en"),
+    time: v("time"), time_en: v("time_en"),
+    start: v("start") || null,
+    icon: iconSelect.value,
+    image: editing.image || null,
+    etablissements: A.pickedRestaurants(form, "ev-restos"),
+    rythme,
+    from: recurring ? v("from") || null : null,
+    until: recurring ? v("until") || null : null,
+    skip: type === "date" || type === "texte" ? [] : [...editing.skip],
+  };
+  const avis = v("avis");
+  if (avis) ev.avis = avis;
+  if (ev.etablissements.length === A.restaurants.length) ev.etablissements = ["tous"];
+  return ev;
+}
+
+function renderPreview() {
+  if (!editing) return;
+  const ev = { ...readForm(), id: "apercu" };
+  const box = $("[data-ev-preview]", view);
+  if (ev.rythme.type === "texte") { box.innerHTML = `<li class="muted">Sans date : affiché dans la liste « régulièrement ».</li>`; return; }
+  const dates = occurrences(ev, today(), addDays(today(), 400)).slice(0, 6);
+  if (!dates.length) { box.innerHTML = `<li class="muted">Aucune date à venir avec ces réglages.</li>`; return; }
+  const slugs = restaurantsOf(ev, allSlugs());
+  box.innerHTML = dates.map((d) => {
+    const on = restaurantsOn(ev, d, ouvertures, allSlugs());
+    const hidden = slugs.filter((s) => !on.includes(s));
+    return `<li><b>${A.esc(fmtYear(d))}</b>${on.length ? ` · ${A.esc(cities(on))}` : ""}
+      ${hidden.length ? `<br><span class="masked">masqué : restaurant fermé ou privatisé (${A.esc(cities(hidden))})</span>` : ""}</li>`;
+  }).join("");
+}
+form.addEventListener("input", (e) => { if (!e.target.matches("[type=file]")) renderPreview(); });
+form.addEventListener("change", (e) => { if (e.target.closest("[data-resto-picker]")) renderPreview(); });
+
+function openEditor(ev, reprogram) {
+  const src = ev ? structuredClone(ev) : null;
+  editing = {
+    id: src && !reprogram ? src.id : src?.id || null,
+    dates: [], skip: [], image: src?.image || null, upload: null,
+    timeTouched: Boolean(src?.time),
+    reprogram,
+  };
+  form.reset();
+  $("[data-ev-file]", view).value = "";
+  $("[data-ev-errors]", view).hidden = true;
+  $("[data-ev-title]", view).textContent = !src ? "Nouvel événement" : reprogram ? `Reprogrammer : ${src.name}` : `Modifier : ${src.name}`;
+  for (const n of ["name", "name_en", "short", "short_en", "description", "description_en", "time", "time_en", "avis"]) F(n).value = src?.[n] || "";
+  F("start").value = src?.start || "";
+  iconSelect.value = src?.icon && ICONS[src.icon] ? src.icon : "music";
+  showIcon();
+  $("[data-ev-restos]", view).innerHTML = A.restaurantPicker("ev-restos", src?.etablissements || [], "Restaurants");
+  const r = src?.rythme || { type: "date" };
+  const texteOpt = F("rythme").querySelector('[value="texte"]');
+  texteOpt.hidden = r.type !== "texte";
+  F("rythme").value = r.type;
+  if (r.day) F("day").value = r.day;
+  if (r.nth) F("nth").value = String(r.nth);
+  F("recurring").value = r.recurring || "";
+  F("recurring_en").value = r.recurring_en || "";
+  if (!reprogram && src) {
+    // Dates gardées seulement en modification ; « Reprogrammer » les vide
+    F("date").value = r.date || "";
+    F("anchor").value = r.anchor || "";
+    editing.dates = [...(r.dates || [])];
+    editing.skip = [...(src.skip || [])].filter((d) => d >= today());
+    F("from").value = src.from || "";
+    F("until").value = src.until || "";
+  }
+  showRythme();
+  renderDates();
+  renderPoster();
+  renderPreview();
+  const ed = $("[data-ev-editor]", view);
+  ed.hidden = false;
+  renderList();
+  ed.scrollIntoView({ behavior: "smooth", block: "start" });
+  F("name").focus({ preventScroll: true });
+}
+$("[data-ev-new]", view).addEventListener("click", () => openEditor(null, false));
+$("[data-ev-cancel]", view).addEventListener("click", () => { editing = null; $("[data-ev-editor]", view).hidden = true; renderList(); });
+
+function uniqueId(name, taken) {
+  const base = slugify(name) || "evenement";
+  let id = base, n = 2;
+  while (taken.includes(id)) id = `${base}-${n++}`;
+  return id;
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const button = $("[data-ev-publish]", view);
+  const draft = readForm();
+  const isNew = !editing.id;
+  const id = editing.id || uniqueId(draft.name, list.map((x) => x.id));
+  const imagePath = `${IMG_DIR}${id}.jpg`;
+  const ev = { ...draft, id, image: editing.upload ? "/" + imagePath.replace(/^src\//, "") : draft.image };
+  // Une date passée seule ne publie rien d'utile : on prévient
+  const errors = validateEvent(ev, allSlugs(), { requireImage: true });
+  if (!errors.length && ev.rythme.type !== "texte" && !nextOccurrence(ev, today())) errors.push("Aucune date à venir : vérifie les dates (une date passée n'apparaît plus sur le site).");
+  const box = $("[data-ev-errors]", view);
+  if (errors.length) {
+    box.innerHTML = errors.map((m) => `<li>${A.esc(m)}</li>`).join("");
+    box.hidden = false;
+    box.scrollIntoView({ behavior: "smooth", block: "center" });
+    A.toast(errors.find((m) => /affiche/i.test(m)) || "Il manque des informations : voir en bas du formulaire.", "ko");
+    return;
+  }
+  box.hidden = true;
+  const upload = editing.upload;
+  const verb = isNew ? "Événement" : editing.reprogram ? "Événement reprogrammé" : "Événement modifié";
+  const out = await publishChange(`${verb} : ${ev.name} (${cities(restaurantsOf(ev, allSlugs()))})`, (all) => {
+    const i = byId(all, id);
+    if (i >= 0) all[i] = ev;
+    else all.push(ev);
+    return upload ? [{ path: imagePath, base64: upload.base64 }] : [];
+  }, button);
+  if (out) { editing = null; $("[data-ev-editor]", view).hidden = true; renderList(); }
+});
+
+// ---------- Démarrage ----------
+function start() {
+  A = window.TriAnnAdmin;
+  // L'ouverture de l'onglet (y compris au chargement, rejouée par le socle) recharge l'état du dépôt
+  addEventListener("triann:view", (e) => { if (e.detail === "evenements") refresh(); });
+}
+if (window.TriAnnAdmin) start(); else addEventListener("triann:admin-ready", start, { once: true });
+</script>{% endraw %}
