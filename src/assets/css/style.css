@@ -146,8 +146,10 @@ button { font: inherit; color: inherit; }
 .tabs [role="tab"][aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 
 /* ---------- Cartes ---------- */
-/* Colonnes de taille fixe (3 au plus) : une carte seule garde la taille d'un tiers au lieu de prendre toute la largeur */
-.grid-cards { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(max(270px, (100% - 40px) / 3), 1fr)); }
+/* Cartes de taille fixe (3 au plus par ligne), centrées quand il y en a moins : une carte seule ne prend jamais toute la largeur */
+.grid-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; }
+.grid-cards > * { flex: 0 1 max(270px, (100% - 40px) / 3); min-width: 0; }
+@media (max-width: 620px) { .grid-cards > * { flex-basis: 100%; } }
 .special-card, .resto-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .special-card img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--surface-2); }
 .special-card .body { padding: 18px 20px 22px; }
