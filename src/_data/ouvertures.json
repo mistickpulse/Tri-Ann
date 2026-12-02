@@ -184,5 +184,18 @@
       }
     }
   ],
-  "exceptions": []
+  "exceptions": [
+    {
+      "id": "2026-12-10-saint-maximin-privatise",
+      "etablissements": [
+        "saint-maximin"
+      ],
+      "from": "2026-12-10",
+      "until": "2026-12-10",
+      "type": "privatise",
+      "service": "midi",
+      "message": "",
+      "message_en": ""
+    }
+  ]
 }
