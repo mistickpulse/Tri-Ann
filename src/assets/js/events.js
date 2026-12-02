@@ -3,7 +3,7 @@
 // un service fermé ou privatisé ce jour-là (horaires de <body data-ouvertures>) masque l'événement : la fermeture l'emporte toujours.
 // Tout est calculé dans le navigateur à partir d'aujourd'hui (heure de Paris) : le calendrier ne vieillit pas entre deux mises en ligne.
 import { parisToday as parisTodayIso } from "./lib/dates.js";
-import { occursOn, restaurantsOn, serviceOf } from "./lib/recurrence.js";
+import { occursOn, restaurantsOn } from "./lib/recurrence.js";
 import { baseHours, dayInfo } from "./lib/ouvertures.js";
 
 {
@@ -59,23 +59,15 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
       const usual = { midi: base.some((x) => x[0] < LUNCH_END), soir: base.some((x) => x[0] >= LUNCH_END) };
       const hit = ["midi", "soir"].filter((k) => info[k] === "privatise" || (info[k] !== "ouvert" && usual[k]));
       if (!hit.length) return null;
-      const kind = hit.some((k) => info[k] === "privatise") ? "privatised"
-        : info.midi !== "ouvert" && info.soir !== "ouvert" ? "closed"
-        : info.midi !== "ouvert" ? "closedLunch" : "closedDinner";
-      return { kind, services: hit };
+      if (hit.some((k) => info[k] === "privatise")) return "privatised";
+      if (info.midi !== "ouvert" && info.soir !== "ouvert") return "closed";
+      return info.midi !== "ouvert" ? "closedLunch" : "closedDinner";
     }
     const LABELS = { closed: root.dataset.closed, closedLunch: root.dataset.closedLunch, closedDinner: root.dataset.closedDinner, privatised: root.dataset.privatised };
-    // [{ label, slugs }] : un seul libellé sans pastille quand il vaut pour tous les restaurants affichés.
-    // Jamais « Fermé » et un événement du même service dans la même case : si un événement (ex. karaoké, le soir)
-    // a lieu ce jour-là dans un autre restaurant, la fermeture de ce service n'est pas écrite (elle reste visible
-    // en filtrant sur le restaurant fermé, où l'événement n'apparaît plus).
-    function closuresOn(date, evs = eventsOn(date)) {
+    // [{ label, slugs }] : un seul libellé sans pastille quand il vaut pour tous les restaurants affichés
+    function closuresOn(date) {
       const key = iso(date);
-      const busy = new Set(evs.map((e) => serviceOf(e)));
-      const per = shown()
-        .map((slug) => ({ slug, c: closureOf(slug, key) }))
-        .filter((x) => x.c && !x.c.services.some((k) => busy.has(k)))
-        .map(({ slug, c }) => ({ slug, kind: c.kind }));
+      const per = shown().map((slug) => ({ slug, kind: closureOf(slug, key) })).filter((x) => x.kind);
       if (!per.length) return [];
       if (per.length === shown().length && per.every((x) => x.kind === per[0].kind)) return [{ label: LABELS[per[0].kind], slugs: [] }];
       return per.map((x) => ({ label: LABELS[x.kind], slugs: [x.slug] }));
@@ -111,7 +103,7 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
       for (let n = 1; n <= days; n++) {
         const d = new Date(month.getFullYear(), month.getMonth(), n);
         const evs = eventsOn(d);
-        const closures = closuresOn(d, evs);
+        const closures = closuresOn(d);
         const past = d < today;
         const cls = ["cal-cell", past && "is-past", iso(d) === iso(today) && "is-today", evs.length && "has-events", closures.length && "has-closure", selected && iso(d) === iso(selected) && "is-selected"].filter(Boolean).join(" ");
         const pills = evs.map((e) => `<span class="cal-pill">${dots(e.restaurants)}<span class="cal-pill-name">${esc(t(e.short) || t(e.name))}</span></span>`).join("");
@@ -150,7 +142,7 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
       if (!selected) { detail.hidden = true; return; }
       const evs = eventsOn(selected);
       detail.hidden = false;
-      const closures = closuresOn(selected, evs);
+      const closures = closuresOn(selected);
       detail.innerHTML = `<h3>${esc(longDate(selected))}</h3>` + (closures.length ? `<p class="cal-closures">${closureHtml(closures)}</p>` : "") + evs.map((e) => `
         <article class="cal-event">
           ${e.image ? `<img class="cal-poster" src="${esc(e.image)}" alt="${esc(t(e.name))}" data-zoom loading="lazy">` : ""}
