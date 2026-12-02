@@ -222,15 +222,8 @@
       "etablissements": [
         "saint-maximin"
       ],
-      "from": "2026-12-02",
-      "until": null,
-      "archived": {
-        "from": "2026-10-05",
-        "until": "2026-12-01",
-        "etablissements": [
-          "tous"
-        ]
-      }
+      "from": "2026-12-01",
+      "until": "2026-12-01"
     }
   ]
 }
