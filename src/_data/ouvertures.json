@@ -226,6 +226,18 @@
       "service": "journee",
       "message": "",
       "message_en": ""
+    },
+    {
+      "id": "2026-12-31-saint-maximin-ferme",
+      "etablissements": [
+        "saint-maximin"
+      ],
+      "from": "2026-12-31",
+      "until": "2026-12-31",
+      "type": "ferme",
+      "service": "soir",
+      "message": "",
+      "message_en": ""
     }
   ]
 }
