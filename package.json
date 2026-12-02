@@ -7,7 +7,7 @@
     "build": "eleventy && node scripts/chiffrer-admin.mjs",
     "avis": "node scripts/avis-local.mjs",
     "pdf": "node scripts/carte-pdf.mjs",
-    "test": "node --test tests/"
+    "test": "node --test tests/*.test.js"
   },
   "devDependencies": {
     "@11ty/eleventy": "^3.1.6",
