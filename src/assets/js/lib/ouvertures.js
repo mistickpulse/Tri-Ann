@@ -13,11 +13,14 @@
 //     sur une période, les services habituellement fermés le restent).
 //     Les exceptions s'appliquent dans l'ordre du tableau : la dernière l'emporte.
 // Service du midi = créneau qui commence avant 16:00, soir = à partir de 16:00.
+// Fin de créneau "00:00" = minuit (fermeture à minuit) ; un créneau ne déborde jamais sur le lendemain.
 
 import { addDays, weekdayKey, inWindow } from "./dates.js";
 
 export const DAY_ORDER = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 export const BANNER_DAYS_BEFORE = 15;
+// Restaurants connus (slugs de src/_data/restaurants.json, vérifié par tests/data-ouvertures.test.js) ; « tous » = les 3
+export const RESTAURANTS = ["moussy-le-neuf", "lagny-le-sec", "saint-maximin"];
 const TYPES = ["ferme", "horaires", "privatise"];
 const SERVICES = ["journee", "midi", "soir"];
 const LUNCH_END = "16:00";
@@ -87,11 +90,13 @@ export function dayInfo(data, slug, iso) {
 }
 
 const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+// Fin de créneau en minutes : "00:00" = minuit (1440)
+const endMin = (t) => (t === "00:00" ? 1440 : toMin(t));
 
 // « Ouvert maintenant » : now = parisNow() de lib/dates.js
 export function openingStatus(data, slug, now) {
   const today = dayInfo(data, slug, now.day).slots;
-  const current = today.find(([a, b]) => now.minutes >= toMin(a) && now.minutes < toMin(b));
+  const current = today.find(([a, b]) => now.minutes >= toMin(a) && now.minutes < endMin(b));
   if (current) return { open: true, closesAt: current[1] };
   const later = today.find(([a]) => toMin(a) > now.minutes);
   if (later) return { open: false, opensAt: { day: now.day, time: later[0] } };
@@ -128,7 +133,8 @@ export function dateRangeText(from, until, lang) {
 const slugsOf = (exc, data) => {
   const r = exc.etablissements || [];
   if (!r.includes("tous")) return r;
-  return [...new Set((data?.habituels || []).flatMap((h) => h.etablissements || []).filter((s) => s !== "tous"))];
+  // « tous » : les restaurants connus et ceux des horaires habituels (même si ces horaires sont eux-mêmes « tous »)
+  return [...new Set([...RESTAURANTS, ...(data?.habituels || []).flatMap((h) => h.etablissements || [])].filter((s) => s !== "tous"))];
 };
 
 // Premier jour après `iso` où l'un des restaurants de l'exception a au moins un créneau
@@ -196,17 +202,19 @@ function slotError(slot) {
   if (!Array.isArray(slot) || slot.length !== 2) return "créneau mal formé (début et fin attendus)";
   const bad = slot.find((t) => typeof t !== "string" || !TIME.test(t));
   if (bad !== undefined) return `heure invalide « ${bad} » (format HH:MM attendu)`;
-  if (slot[1] <= slot[0]) return `l'heure de fin (${slot[1]}) doit être après le début (${slot[0]})`;
+  if ((slot[1] === "00:00" ? "24:00" : slot[1]) <= slot[0]) return `l'heure de fin (${slot[1]}) doit être après le début (${slot[0]})`;
   return null;
 }
 
-const restaurantsError = (entry) =>
-  Array.isArray(entry.etablissements) && entry.etablissements.length ? null : "choisir au moins un restaurant";
+function restaurantsErrors(entry, known) {
+  if (!Array.isArray(entry.etablissements) || !entry.etablissements.length) return ["choisir au moins un restaurant"];
+  return entry.etablissements.filter((s) => s !== "tous" && !known.includes(s)).map((s) => `restaurant inconnu « ${s} »`);
+}
 
-function habituelErrors(h) {
+function habituelErrors(h, known = RESTAURANTS) {
   const label = `Horaires habituels « ${h?.id || "sans nom"} »`;
   if (!h || typeof h !== "object") return [`${label} : entrée illisible`];
-  const errs = [restaurantsError(h)];
+  const errs = restaurantsErrors(h, known);
   if (h.from != null && !isIso(h.from)) errs.push(`date de début invalide « ${h.from} »`);
   if (!h.hours || typeof h.hours !== "object") errs.push("horaires manquants");
   else
@@ -218,26 +226,40 @@ function habituelErrors(h) {
   return errs.filter(Boolean).map((e) => `${label} : ${e}`);
 }
 
-function exceptionErrors(e) {
+// Un créneau du midi commence avant 16:00, un créneau du soir à partir de 16:00
+const serviceError = (k, slot) =>
+  (k === "midi") === isLunch(slot) ? null
+    : k === "midi" ? `le créneau du midi (${slot[0]}–${slot[1]}) doit commencer avant ${LUNCH_END} : le mettre dans le soir`
+    : `le créneau du soir (${slot[0]}–${slot[1]}) doit commencer à ${LUNCH_END} ou après : le mettre dans le midi`;
+
+function exceptionErrors(e, known = RESTAURANTS) {
   const label = `Exception « ${e?.id || "sans nom"} »`;
   if (!e || typeof e !== "object") return [`${label} : entrée illisible`];
-  const errs = [restaurantsError(e)];
+  const errs = restaurantsErrors(e, known);
   if (!isIso(e.from)) errs.push(`date de début invalide « ${e.from} »`);
   else if (!isIso(e.until)) errs.push(`date de fin invalide « ${e.until} »`);
   else if (e.until < e.from) errs.push(`la date de fin (${e.until}) est avant la date de début (${e.from})`);
   if (!TYPES.includes(e.type)) errs.push(`type inconnu « ${e.type} »`);
   else if (e.type === "horaires") {
     if (!e.hours || typeof e.hours !== "object") errs.push("horaires manquants");
-    else for (const k of ["midi", "soir"]) if (e.hours[k] != null) errs.push(slotError(e.hours[k]) && `${k} : ${slotError(e.hours[k])}`);
+    else
+      for (const k of ["midi", "soir"]) {
+        if (e.hours[k] == null) continue;
+        const err = slotError(e.hours[k]) || serviceError(k, e.hours[k]);
+        if (err) errs.push(`${k} : ${err}`);
+      }
   } else if (!SERVICES.includes(e.service)) errs.push(`service inconnu « ${e.service} » (journee, midi ou soir)`);
   return errs.filter(Boolean).map((x) => `${label} : ${x}`);
 }
 
-// Erreurs lisibles (vide = données correctes)
-export function validateOuvertures(data) {
+// Erreurs lisibles (vide = données correctes). restaurants : slugs connus (par défaut RESTAURANTS).
+export function validateOuvertures(data, { restaurants = RESTAURANTS } = {}) {
   if (!data || typeof data !== "object" || !Array.isArray(data.habituels) || !Array.isArray(data.exceptions))
     return ["Fichier des ouvertures illisible : « habituels » et « exceptions » doivent être des listes"];
-  return [...data.habituels.flatMap(habituelErrors), ...data.exceptions.flatMap(exceptionErrors)];
+  return [
+    ...data.habituels.flatMap((h) => habituelErrors(h, restaurants)),
+    ...data.exceptions.flatMap((e) => exceptionErrors(e, restaurants)),
+  ];
 }
 
 // Copie sans les entrées invalides (le build ne doit jamais échouer à cause d'une saisie)
@@ -248,5 +270,5 @@ export function sanitizeOuvertures(data, warn = console.warn) {
       errs.forEach((m) => warn(`ouvertures.json : ${m} (entrée ignorée)`));
       return !errs.length;
     });
-  return { habituels: keep(data?.habituels, habituelErrors), exceptions: keep(data?.exceptions, exceptionErrors) };
+  return { habituels: keep(data?.habituels, (h) => habituelErrors(h)), exceptions: keep(data?.exceptions, (e) => exceptionErrors(e)) };
 }
