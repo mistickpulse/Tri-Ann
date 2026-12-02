@@ -16,21 +16,13 @@
     "instagram": "https://www.instagram.com/triann.moussyleneuf/",
     "photos": [
       {
-        "src": "/assets/img/photos/t1-ext-1-1600.jpg",
-        "alt": {
-          "fr": "La façade du Tri-Ann à Moussy-le-Neuf",
-          "en": "Tri-Ann's frontage in Moussy-le-Neuf"
-        },
-        "focus": "50% 50%",
-        "focusMobile": "0% 50%",
-        "srcSmall": "/assets/img/photos/t1-ext-1-800.jpg"
-      },
-      {
-        "src": "/assets/img/photos/t1-int-4-800.jpg",
+        "src": "/assets/img/photos/t1-int-4-1600.jpg",
         "alt": {
           "fr": "La salle du Tri-Ann à Moussy-le-Neuf, côté bar",
           "en": "The dining room at Tri-Ann, Moussy-le-Neuf, by the bar"
-        }
+        },
+        "focus": "50% 45%",
+        "srcSmall": "/assets/img/photos/t1-int-4-800.jpg"
       },
       {
         "src": "/assets/img/photos/t1-int-5-800.jpg",
