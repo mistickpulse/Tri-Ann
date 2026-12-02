@@ -1,17 +1,24 @@
-// Calendrier des événements des 3 restaurants.
-// Les événements ponctuels ont une date ; les événements réguliers un jour de la semaine (weekly: thu).
-// Tout est calculé dans le navigateur à partir d'aujourd'hui : le calendrier ne vieillit pas entre deux mises en ligne.
-(() => {
-  const DAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+// Calendrier des événements des 3 restaurants (module ES).
+// Les rythmes (date, plusieurs dates, chaque semaine, toutes les 2 semaines, chaque mois) sont calculés par lib/recurrence.js ;
+// un service fermé ou privatisé ce jour-là (horaires de <body data-ouvertures>) masque l'événement : la fermeture l'emporte toujours.
+// Tout est calculé dans le navigateur à partir d'aujourd'hui (heure de Paris) : le calendrier ne vieillit pas entre deux mises en ligne.
+import { parisToday as parisTodayIso } from "./lib/dates.js";
+import { occursOn, restaurantsOn } from "./lib/recurrence.js";
+import { baseHours, dayInfo } from "./lib/ouvertures.js";
+
+{
   const svg = (paths, size = 22) => (paths ? `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>` : "");
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const GOOGLE = '<svg class="google-logo" width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>';
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
   const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   const parisToday = () => {
-    const [y, m, d] = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date()).split("-").map(Number);
+    const [y, m, d] = parisTodayIso().split("-").map(Number);
     return new Date(y, m - 1, d);
   };
+  let ouvertures = { habituels: [], exceptions: [] };
+  try { ouvertures = JSON.parse(document.body.dataset.ouvertures || "{}"); } catch { /* horaires absents : rien n'est masqué par une fermeture */ }
+  const hasHours = (ouvertures.habituels || []).length > 0;
 
   document.querySelectorAll("[data-calendar]").forEach((root) => {
     const lang = root.dataset.lang || "fr";
@@ -30,16 +37,45 @@
     const upcoming = root.querySelector("[data-cal-upcoming]");
     const sideTitle = root.querySelector("[data-cal-side-title]");
 
-    // Occurrences d'un jour donné (filtrées par restaurant)
+    const allSlugs = data.restaurants.map((r) => r.slug);
+    const shown = () => (filter ? [filter] : allSlugs);
+
+    // Occurrences d'un jour donné (filtrées par restaurant), sans les restaurants fermés ou privatisés sur ce service
     function eventsOn(date) {
       const key = iso(date);
-      const day = DAY_KEYS[date.getDay()];
       return data.events
-        .filter((e) => (e.date ? e.date === key : e.weekly === day))
-        .filter((e) => (!e.from || key >= e.from) && (!e.until || key <= e.until))
-        .map((e) => ({ ...e, restaurants: filter ? e.restaurants.filter((r) => r === filter) : e.restaurants }))
+        .map((e) => ({ ...e, restaurants: (hasHours ? restaurantsOn(e, key, ouvertures, e.restaurants) : occursOn(e, key) ? e.restaurants : []).filter((r) => shown().includes(r)) }))
         .filter((e) => e.restaurants.length);
     }
+
+    // Mention « Fermé / Fermé le midi / Fermé le soir / Privatisé » d'un restaurant ce jour-là :
+    // seulement quand une exception (fermeture, privatisation, horaires modifiés) ferme un service habituellement ouvert
+    const LUNCH_END = "16:00";
+    function closureOf(slug, key) {
+      if (!hasHours) return null;
+      const info = dayInfo(ouvertures, slug, key);
+      if (!info.exceptions.length) return null;
+      const base = baseHours(ouvertures, slug, key);
+      const usual = { midi: base.some((x) => x[0] < LUNCH_END), soir: base.some((x) => x[0] >= LUNCH_END) };
+      const hit = ["midi", "soir"].filter((k) => info[k] === "privatise" || (info[k] !== "ouvert" && usual[k]));
+      if (!hit.length) return null;
+      if (hit.some((k) => info[k] === "privatise")) return "privatised";
+      if (info.midi !== "ouvert" && info.soir !== "ouvert") return "closed";
+      return info.midi !== "ouvert" ? "closedLunch" : "closedDinner";
+    }
+    const LABELS = { closed: root.dataset.closed, closedLunch: root.dataset.closedLunch, closedDinner: root.dataset.closedDinner, privatised: root.dataset.privatised };
+    // [{ label, slugs }] : un seul libellé sans pastille quand il vaut pour tous les restaurants affichés
+    function closuresOn(date) {
+      const key = iso(date);
+      const per = shown().map((slug) => ({ slug, kind: closureOf(slug, key) })).filter((x) => x.kind);
+      if (!per.length) return [];
+      if (per.length === shown().length && per.every((x) => x.kind === per[0].kind)) return [{ label: LABELS[per[0].kind], slugs: [] }];
+      return per.map((x) => ({ label: LABELS[x.kind], slugs: [x.slug] }));
+    }
+    const closureHtml = (list) =>
+      list.map((c) => `<span class="cal-closed">${dots(c.slugs)}${esc(c.label)}</span>`).join("");
+    const closureText = (list) =>
+      list.map((c) => (c.slugs.length ? `${c.label} (${c.slugs.map((s) => restos[s].city).join(", ")})` : c.label)).join(", ");
 
     const dots = (slugs) => slugs.map((s) => `<span class="cal-dot" style="--c:${restos[s].color}" title="${esc(restos[s].city)}"></span>`).join("");
     const where = (slugs) => slugs.map((s) => `<span class="cal-tag" style="--c:${restos[s].color}">${esc(restos[s].city)}</span>`).join("");
@@ -67,13 +103,14 @@
       for (let n = 1; n <= days; n++) {
         const d = new Date(month.getFullYear(), month.getMonth(), n);
         const evs = eventsOn(d);
+        const closures = closuresOn(d);
         const past = d < today;
-        const cls = ["cal-cell", past && "is-past", iso(d) === iso(today) && "is-today", evs.length && "has-events", selected && iso(d) === iso(selected) && "is-selected"].filter(Boolean).join(" ");
+        const cls = ["cal-cell", past && "is-past", iso(d) === iso(today) && "is-today", evs.length && "has-events", closures.length && "has-closure", selected && iso(d) === iso(selected) && "is-selected"].filter(Boolean).join(" ");
         const pills = evs.map((e) => `<span class="cal-pill">${dots(e.restaurants)}<span class="cal-pill-name">${esc(t(e.short) || t(e.name))}</span></span>`).join("");
-        const label = `${longDate(d)}${evs.length ? " : " + evs.map((e) => t(e.name)).join(", ") : ""}`;
+        const label = [longDate(d), closureText(closures), evs.map((e) => t(e.name)).join(", ")].filter(Boolean).join(" : ");
         cells.push(evs.length
-          ? `<button type="button" class="${cls}" data-day="${iso(d)}" aria-label="${esc(label)}"><span class="cal-num">${n}</span>${pills}</button>`
-          : `<div class="${cls}"><span class="cal-num">${n}</span></div>`);
+          ? `<button type="button" class="${cls}" data-day="${iso(d)}" aria-label="${esc(label)}"><span class="cal-num">${n}</span>${closureHtml(closures)}${pills}</button>`
+          : `<div class="${cls}"${closures.length ? ` aria-label="${esc(label)}"` : ""}><span class="cal-num">${n}</span>${closureHtml(closures)}</div>`);
       }
       grid.innerHTML = cells.join("");
       // Pas de retour avant le mois en cours
@@ -105,8 +142,10 @@
       if (!selected) { detail.hidden = true; return; }
       const evs = eventsOn(selected);
       detail.hidden = false;
-      detail.innerHTML = `<h3>${esc(longDate(selected))}</h3>` + evs.map((e) => `
+      const closures = closuresOn(selected);
+      detail.innerHTML = `<h3>${esc(longDate(selected))}</h3>` + (closures.length ? `<p class="cal-closures">${closureHtml(closures)}</p>` : "") + evs.map((e) => `
         <article class="cal-event">
+          ${e.image ? `<img class="cal-poster" src="${esc(e.image)}" alt="${esc(t(e.name))}" data-zoom loading="lazy">` : ""}
           <h4>${e.icon ? `<span class="ev-ic">${svg(e.icon, 18)}</span>` : ""}${esc(t(e.name))}${e.time ? ` <span class="muted">· ${esc(t(e.time))}</span>` : ""}</h4>
           ${e.desc ? `<p class="muted">${esc(t(e.desc))}</p>` : ""}
           <p class="cal-where">${where(e.restaurants)}</p>
@@ -132,7 +171,7 @@
             <button type="button" class="up-item" data-goto="${iso(d)}">
               <span class="up-date"><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString(locale, { month: "short" }))}</small></span>
               <span class="up-body"><b>${esc(t(e.name))}</b><small class="muted">${esc(cap(d.toLocaleDateString(locale, { weekday: "long" })))}${e.time ? " · " + esc(t(e.time)) : ""}</small><span class="cal-where">${where(e.restaurants)}</span></span>
-              ${e.icon ? `<span class="up-ic">${svg(e.icon)}</span>` : ""}
+              ${e.image ? `<img class="up-thumb" src="${esc(e.image)}" alt="" loading="lazy" width="56" height="56">` : e.icon ? `<span class="up-ic">${svg(e.icon)}</span>` : ""}
             </button></li>`).join("")
         : `<li class="muted">${esc(root.dataset.empty)}</li>`;
     }
@@ -178,4 +217,4 @@
     root.classList.add("is-ready");
     render();
   });
-})();
+}

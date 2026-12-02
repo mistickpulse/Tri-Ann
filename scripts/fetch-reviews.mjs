@@ -3,18 +3,15 @@
 // Lancé par GitHub Actions avec la clé GOOGLE_PLACES_KEY (secret du dépôt) : la clé n'est jamais publiée.
 // Si la clé manque ou si Google ne répond pas, on garde les avis déjà enregistrés.
 import fs from "node:fs";
+import readEventWords, { plain } from "../src/_data/eventWords.js";
 
 const KEY = process.env.GOOGLE_PLACES_KEY;
 const OUT = "src/_data/googleReviews.json";
 const FIELDS = "rating,userRatingCount,reviews.rating,reviews.originalText,reviews.text,reviews.publishTime,reviews.authorAttribution.displayName,reviews.authorAttribution.photoUri";
 // Google ne renvoie que 5 avis par restaurant : on garde ceux déjà vus pour avoir plus de choix (30 max, les plus récents)
 const KEEP = 30;
-// … sauf ceux qui parlent d'un événement (mot « avis: » des fichiers src/content/events), gardés sans limite
-const plain = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-const EVENT_WORDS = fs.readdirSync("src/content/events")
-  .map((f) => fs.readFileSync(`src/content/events/${f}`, "utf8").match(/^avis:\s*(.+)$/m)?.[1].trim())
-  .filter(Boolean)
-  .map(plain);
+// … sauf ceux qui parlent d'un événement (champ « avis » de src/_data/evenements.json), gardés sans limite
+const EVENT_WORDS = readEventWords();
 const aboutEvent = (rv) => EVENT_WORDS.some((w) => plain(rv.text).includes(w));
 
 const restaurants = JSON.parse(fs.readFileSync("src/_data/restaurants.json", "utf8"));

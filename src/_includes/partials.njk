@@ -103,7 +103,7 @@
 {%- endmacro -%}
 
 {%- macro eventsCalendar(events, lang, restaurants, only) -%}
-<div class="calendar" data-calendar data-lang="{{ lang }}" data-only="{{ only or '' }}" data-empty="{{ 'calendar.noneThisMonth' | t(lang) }}" data-title-current="{{ 'calendar.upcoming' | t(lang) }}" data-title-month="{{ 'calendar.inMonth' | t(lang) }}" data-book-title="{{ 'calendar.bookTitle' | t(lang) }}" data-book-label="{{ 'calendar.book' | t(lang) }}" data-book-note="{{ 'resto.booking' | t(lang) }}" data-book-close="{{ 'menu.close' | t(lang) }}">
+<div class="calendar" data-calendar data-lang="{{ lang }}" data-only="{{ only or '' }}" data-empty="{{ 'calendar.noneThisMonth' | t(lang) }}" data-title-current="{{ 'calendar.upcoming' | t(lang) }}" data-title-month="{{ 'calendar.inMonth' | t(lang) }}" data-book-title="{{ 'calendar.bookTitle' | t(lang) }}" data-book-label="{{ 'calendar.book' | t(lang) }}" data-book-note="{{ 'resto.booking' | t(lang) }}" data-book-close="{{ 'menu.close' | t(lang) }}" data-closed="{{ 'calendar.closed' | t(lang) }}" data-closed-lunch="{{ 'calendar.closedLunch' | t(lang) }}" data-closed-dinner="{{ 'calendar.closedDinner' | t(lang) }}" data-privatised="{{ 'calendar.privatised' | t(lang) }}">
   <div class="cal-main">
     <div class="cal-head">
       <button class="icon-btn" type="button" data-cal-prev aria-label="{{ 'calendar.prev' | t(lang) }}">{{ icon("arrow", 18) }}</button>
@@ -141,6 +141,8 @@
   <script type="application/json" data-calendar-data>{{ events | calendarData(restaurants, googleReviews, avisManuels) | safe }}</script>
   <noscript><p class="muted">{{ "calendar.noscript" | t(lang) }}</p></noscript>
 </div>
+{#- Module ES (lib/recurrence.js, lib/ouvertures.js) : chargé une seule fois même avec plusieurs calendriers #}
+<script type="module" src="/assets/js/events.js"></script>
 {%- endmacro -%}
 
 {%- macro newsletterCta(lang) -%}

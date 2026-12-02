@@ -813,6 +813,22 @@
       "fr": "Aucun événement prévu ce mois-ci.",
       "en": "No events planned this month."
     },
+    "closed": {
+      "fr": "Fermé",
+      "en": "Closed"
+    },
+    "closedLunch": {
+      "fr": "Fermé le midi",
+      "en": "Closed at lunch"
+    },
+    "closedDinner": {
+      "fr": "Fermé le soir",
+      "en": "Closed in the evening"
+    },
+    "privatised": {
+      "fr": "Privatisé",
+      "en": "Private event"
+    },
     "bookTitle": {
       "fr": "Réserver pour cette soirée",
       "en": "Book for this evening"
