@@ -13,7 +13,7 @@
 //   kind : seul "evenement" existe ; un type "menu-special" pourra s'ajouter (même rythme, même masquage).
 // Toute l'arithmétique passe par lib/dates.js (UTC pur) : pas de piège au changement d'heure.
 
-import { addDays, weekdayKey, daysBetween, inWindow } from "./dates.js";
+import { addDays, weekdayKey, daysBetween, inWindow, isValidDay } from "./dates.js";
 import { dayInfo } from "./ouvertures.js";
 
 export const KINDS = ["evenement"];
@@ -22,7 +22,6 @@ export const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 export const NTHS = [1, 2, 3, 4, -1];
 const LUNCH_END = "16:00";
 const SEARCH_DAYS = 400;
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // Nombre de jours du mois : écart entre le 1er de ce mois et le 1er du suivant
@@ -115,18 +114,20 @@ export function validateEvent(ev, allowedSlugs, { requireImage = false } = {}) {
   const needDay = () => { if (!DAYS.includes(r.day)) errors.push("Choisis le jour de la semaine."); };
   switch (r.type) {
     case "date":
-      if (!ISO.test(r.date || "")) errors.push("Choisis la date de l'événement.");
+      if (!r.date) errors.push("Choisis la date de l'événement.");
+      else if (!isValidDay(r.date)) errors.push(`La date ${r.date} n'existe pas.`);
       break;
     case "dates":
       if (!Array.isArray(r.dates) || !r.dates.length) errors.push("Ajoute au moins une date.");
-      else if (r.dates.some((d) => !ISO.test(String(d)))) errors.push("Une des dates est invalide.");
+      else if (r.dates.some((d) => !isValidDay(String(d)))) errors.push("Une des dates n'existe pas.");
       break;
     case "hebdo":
       needDay();
       break;
     case "bihebdo":
       needDay();
-      if (!ISO.test(r.anchor || "")) errors.push("Choisis la date de départ (toutes les 2 semaines).");
+      if (!r.anchor) errors.push("Choisis la date de départ (toutes les 2 semaines).");
+      else if (!isValidDay(r.anchor)) errors.push(`La date de départ ${r.anchor} n'existe pas.`);
       break;
     case "mensuel":
       needDay();
@@ -138,11 +139,11 @@ export function validateEvent(ev, allowedSlugs, { requireImage = false } = {}) {
     default:
       errors.push("Choisis le rythme de l'événement.");
   }
-  if (ev.from && !ISO.test(ev.from)) errors.push("La date de début est invalide.");
-  if (ev.until && !ISO.test(ev.until)) errors.push("La date de fin est invalide.");
+  if (ev.from && !isValidDay(ev.from)) errors.push("La date de début n'existe pas.");
+  if (ev.until && !isValidDay(ev.until)) errors.push("La date de fin n'existe pas.");
   else if (ev.from && ev.until && ev.until < ev.from) errors.push("La date de fin doit être après la date de début.");
   const skip = ev.skip ?? [];
-  if (!Array.isArray(skip) || skip.some((d) => !ISO.test(d))) errors.push("Une date sautée est invalide.");
+  if (!Array.isArray(skip) || skip.some((d) => !isValidDay(d))) errors.push("Une date sautée n'existe pas.");
   return errors;
 }
 

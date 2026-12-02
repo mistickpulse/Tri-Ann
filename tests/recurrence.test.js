@@ -172,3 +172,16 @@ test("entrées mal formées : erreurs, jamais d'exception (le build ne doit pas 
   assert.equal(warns.length, bad.length);
   assert.deepEqual(sanitizeEvenements(null, ALL, () => {}), []);
 });
+
+test("validateEvent refuse une date impossible (40/13)", async () => {
+  const { validateEvent } = await import("../src/assets/js/lib/recurrence.js");
+  const base = { id: "x", kind: "evenement", name: "Concert", short: "Concert", etablissements: ["moussy-le-neuf"], image: null, start: "20:00", skip: [] };
+  const slugs = ["moussy-le-neuf", "lagny-le-sec", "saint-maximin"];
+  const ok = (ev) => validateEvent(ev, slugs, { requireImage: false });
+  assert.deepEqual(ok({ ...base, rythme: { type: "date", date: "2026-12-20" } }), []);
+  assert.ok(ok({ ...base, rythme: { type: "date", date: "2026-13-40" } }).length > 0);
+  assert.ok(ok({ ...base, rythme: { type: "dates", dates: ["2026-12-20", "2026-02-30"] } }).length > 0);
+  assert.ok(ok({ ...base, rythme: { type: "hebdo", day: "thu" }, until: "2026-13-01" }).length > 0);
+  assert.ok(ok({ ...base, rythme: { type: "hebdo", day: "thu" }, skip: ["2026-12-32"] }).length > 0);
+  assert.ok(ok({ ...base, rythme: { type: "bihebdo", day: "thu", anchor: "2026-00-10" } }).length > 0);
+});

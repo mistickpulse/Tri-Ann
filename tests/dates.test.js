@@ -32,3 +32,30 @@ test("inWindow : bornes incluses, null = ouvert", () => {
   assert.equal(inWindow("2026-12-19", null, "2026-12-19"), true);
   assert.equal(inWindow("2026-12-19", null, null), true);
 });
+
+import { formatTime, isValidDay, imageVersion } from "../src/assets/js/lib/dates.js";
+
+test("formatTime : minuit écrit en toutes lettres", () => {
+  assert.equal(formatTime("00:00", "fr"), "minuit");
+  assert.equal(formatTime("00:00", "en"), "midnight");
+  assert.equal(formatTime("19:00", "fr"), "19h");
+  assert.equal(formatTime("19:45", "fr"), "19h45");
+  assert.equal(formatTime("19:45", "en"), "19:45");
+});
+
+test("isValidDay refuse les dates impossibles", () => {
+  assert.equal(isValidDay("2026-12-31"), true);
+  assert.equal(isValidDay("2028-02-29"), true);
+  assert.equal(isValidDay("2027-02-29"), false);
+  assert.equal(isValidDay("2026-13-40"), false);
+  assert.equal(isValidDay("2026-04-31"), false);
+  assert.equal(isValidDay("40/13/2026"), false);
+  assert.equal(isValidDay(""), false);
+  assert.equal(isValidDay(null), false);
+});
+
+test("imageVersion : même image = même nom, autre image = autre nom", () => {
+  assert.equal(imageVersion("AAAA"), imageVersion("AAAA"));
+  assert.notEqual(imageVersion("AAAA"), imageVersion("AAAB"));
+  assert.match(imageVersion("AAAA"), /^[0-9a-z]{6,}$/);
+});

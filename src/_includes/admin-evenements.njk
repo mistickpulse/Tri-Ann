@@ -149,7 +149,7 @@
 </main>
 
 {% raw %}<script type="module">
-import { parisToday, addDays } from "/assets/js/lib/dates.js";
+import { parisToday, addDays, imageVersion } from "/assets/js/lib/dates.js";
 import { dayText } from "/assets/js/lib/ouvertures.js";
 import { occurrences, nextOccurrence, isArchived, restaurantsOf, restaurantsOn, validateEvent } from "/assets/js/lib/recurrence.js";
 import { slugify } from "/assets/js/lib/specials.js";
@@ -295,6 +295,7 @@ iconSelect.addEventListener("change", showIcon);
 // « 19:45 » → « Dès 19h45 » / « From 7:45 pm »
 function timeTexts(start) {
   if (!start) return ["", ""];
+  if (start === "00:00") return ["Dès minuit", "From midnight"];
   const [h, m] = start.split(":").map(Number);
   const fr = `Dès ${h}h${m ? String(m).padStart(2, "0") : ""}`;
   const h12 = h % 12 || 12;
@@ -468,7 +469,9 @@ form.addEventListener("submit", async (e) => {
   // L'id définitif d'un nouvel événement est choisi sur l'état frais du dépôt (dans build), jamais sur la liste affichée :
   // deux créations du même nom en parallèle ne s'écrasent pas.
   const idFor = (taken) => editing.id || uniqueId(draft.name, taken);
-  const publicPath = (id) => `/assets/img/evenements/${id}.jpg`;
+  // Nom tiré du contenu de l'affiche : toute nouvelle affiche a un nouveau nom, jamais l'ancienne restée en cache
+  const imgName = (id) => `${id}-${imageVersion(editing.upload.base64)}.jpg`;
+  const publicPath = (id) => `/assets/img/evenements/${imgName(id)}`;
   const check = { ...draft, id: idFor(list.map((x) => x.id)) };
   if (editing.upload) check.image = publicPath(check.id);
   const errors = validateEvent(check, allSlugs(), { requireImage: true });
@@ -491,7 +494,7 @@ form.addEventListener("submit", async (e) => {
     const i = byId(all, id);
     if (i >= 0) all[i] = ev;
     else all.push(ev);
-    return upload ? [{ path: `${IMG_DIR}${id}.jpg`, base64: upload.base64 }] : [];
+    return upload ? [{ path: `${IMG_DIR}${imgName(id)}`, base64: upload.base64 }] : [];
   }, button);
   if (out) { editing = null; $("[data-ev-editor]", view).hidden = true; renderList(); }
 });

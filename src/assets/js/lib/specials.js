@@ -1,6 +1,6 @@
 // Spéciales du moment : visibilité par dates, remplacement, validation.
 // Partagé par le build Eleventy, le site public, l'espace équipe et les tests.
-import { addDays, inWindow } from "./dates.js";
+import { addDays, inWindow, isValidDay } from "./dates.js";
 
 export const DEFAULT_PRICES = { salee: 15.9, sucree: 11.9, cocktail: 9.9 };
 export const ALL_SLUGS = ["moussy-le-neuf", "lagny-le-sec", "saint-maximin"];
@@ -196,7 +196,6 @@ export function newSpecialId(list, name, date) {
 }
 
 const TYPES = Object.keys(DEFAULT_PRICES);
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export function validateSpecial(s, allowedSlugs = ALL_SLUGS) {
   const errors = [];
@@ -208,8 +207,8 @@ export function validateSpecial(s, allowedSlugs = ALL_SLUGS) {
   else if (etabs.some((e) => e !== "tous" && !allowedSlugs.includes(e))) errors.push("Restaurant inconnu.");
   if (s.price !== null && s.price !== undefined && s.price !== "" && !(typeof s.price === "number" && s.price > 0))
     errors.push("Le prix doit être un nombre positif.");
-  if (!s.from || !ISO.test(s.from)) errors.push("La date « à partir du » est obligatoire.");
-  if (s.until && !ISO.test(s.until)) errors.push("La date de fin est invalide.");
+  if (!s.from || !isValidDay(s.from)) errors.push("La date « à partir du » est obligatoire.");
+  if (s.until && !isValidDay(s.until)) errors.push("La date de fin est invalide.");
   else if (s.until && s.from && s.until < s.from) errors.push("La date de fin doit être après la date de début.");
   return errors;
 }

@@ -137,7 +137,7 @@
 </main>
 
 <script type="module">
-import { addDays, parisToday } from "/assets/js/lib/dates.js";
+import { addDays, parisToday, imageVersion } from "/assets/js/lib/dates.js";
 import {
   DEFAULT_PRICES, ALL_SLUGS, priceOf, status, currentFor, upcomingFor, replacementCandidates,
   applyPublish, validateSpecial, restaurantsOf, archiveGroups, newSpecialId, withdraw, syncPieces,
@@ -358,9 +358,8 @@ async function publishForm(button) {
     else if (!same(fresh.find((x) => x.id === draft.id), editing0)) throw changedElsewhere();
     const files = [];
     if (pic) {
-      // Nouveau nom si la fiche avait déjà cette photo : le navigateur des clients ne garde pas l'ancienne en cache
-      let file = `${draft.id}.jpg`;
-      if (draft.image === `/assets/img/speciales/${file}`) file = `${draft.id}-${today()}.jpg`;
+      // Nom tiré du contenu de la photo : toute nouvelle photo a un nouveau nom, jamais l'ancienne restée en cache
+      const file = `${draft.id}-${imageVersion(pic.base64)}.jpg`;
       draft.image = `/assets/img/speciales/${file}`;
       files.push({ path: `src/assets/img/speciales/${file}`, base64: pic.base64 });
     }

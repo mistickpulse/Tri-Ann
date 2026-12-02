@@ -41,7 +41,7 @@ eleventyComputed:
         {%- for d in dayKeys %}
         <tr data-day="{{ d }}">
           <th scope="row">{{ ("days." + d) | t(lang) }}</th>
-          <td>{% if r.hours[d].length %}{% for s in r.hours[d] %}{{ s[0] | replace(":00", "h") if lang == "fr" else s[0] }}–{{ s[1] | replace(":00", "h") if lang == "fr" else s[1] }}{% if not loop.last %} · {% endif %}{% endfor %}{% else %}<span class="muted">{{ "resto.closed" | t(lang) }}</span>{% endif %}</td>
+          <td>{% if r.hours[d].length %}{% for s in r.hours[d] %}{{ s[0] | heure(lang) }}–{{ s[1] | heure(lang) }}{% if not loop.last %} · {% endif %}{% endfor %}{% else %}<span class="muted">{{ "resto.closed" | t(lang) }}</span>{% endif %}</td>
         </tr>
         {%- endfor %}
       </table>

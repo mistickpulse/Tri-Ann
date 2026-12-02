@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { HtmlBasePlugin } from "@11ty/eleventy";
 import nunjucks from "nunjucks";
-import { addDays, parisToday, inWindow } from "./src/assets/js/lib/dates.js";
+import { addDays, parisToday, inWindow, formatTime } from "./src/assets/js/lib/dates.js";
 import { bannerOf, dateRangeText, dayText, sanitizeOuvertures, upcomingExceptions } from "./src/assets/js/lib/ouvertures.js";
 import { priceOf, isVisible, status, validateSpecial, mergeCuts } from "./src/assets/js/lib/specials.js";
 import { isArchived, nextOccurrence, restaurantsOf, sanitizeEvenements } from "./src/assets/js/lib/recurrence.js";
@@ -298,7 +298,9 @@ export default function (eleventyConfig) {
     fr: { mon: "lundi", tue: "mardi", wed: "mercredi", thu: "jeudi", fri: "vendredi", sat: "samedi", sun: "dimanche" },
     en: { mon: "Mon", tue: "Tue", wed: "Wed", thu: "Thu", fri: "Fri", sat: "Sat", sun: "Sun" },
   };
-  const fmtTime = (t, lang) => (lang === "en" ? t : t.replace(":00", "h").replace(":", "h"));
+  const fmtTime = formatTime;
+  // Heure affichée dans les templates : 19h, 19h45, minuit (FR) ; 19:45, midnight (EN)
+  eleventyConfig.addFilter("heure", (t, lang) => formatTime(t, lang));
   eleventyConfig.addFilter("hoursSummary", (hours, lang) => {
     const groups = [];
     for (const d of DAY_ORDER) {

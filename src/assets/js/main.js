@@ -1,4 +1,4 @@
-import { parisNow, parisToday, weekdayKey, daysBetween, applyDateWindows } from "./lib/dates.js";
+import { parisNow, parisToday, weekdayKey, daysBetween, applyDateWindows, formatTime } from "./lib/dates.js";
 import { openingStatus } from "./lib/ouvertures.js";
 
 // Menu mobile
@@ -71,7 +71,7 @@ const DAY_NAMES = {
   fr: { mon: "lundi", tue: "mardi", wed: "mercredi", thu: "jeudi", fri: "vendredi", sat: "samedi", sun: "dimanche" },
   en: { mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday" },
 };
-const fmt = (t, lang) => (lang === "fr" ? t.replace(":00", "h").replace(":", "h") : t);
+const fmt = formatTime;
 let ouvertures = null;
 try { ouvertures = JSON.parse(document.body.dataset.ouvertures || "null"); } catch { /* données absentes : pas de statut */ }
 
