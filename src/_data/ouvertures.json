@@ -226,6 +226,24 @@
       "service": "journee",
       "message": "",
       "message_en": ""
+    },
+    {
+      "id": "2026-12-31-saint-maximin-horaires",
+      "etablissements": [
+        "saint-maximin"
+      ],
+      "from": "2026-12-31",
+      "until": "2026-12-31",
+      "type": "horaires",
+      "hours": {
+        "midi": [
+          "12:00",
+          "14:00"
+        ],
+        "soir": null
+      },
+      "message": "",
+      "message_en": ""
     }
   ]
 }
