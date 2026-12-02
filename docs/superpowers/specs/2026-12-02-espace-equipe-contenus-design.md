@@ -21,6 +21,7 @@ Aujourd'hui, les directeurs des 3 restaurants envoient les formulaires de `docs/
 - Pas d'édition de la carte (`menu.json`), des boissons, des textes du site, des infos société dans l'admin.
 - Pas de section « Séminaires / privatisations » sur les pages du site : seulement le formulaire de contact.
 - Pas de lien « Privatiser » depuis les fermetures.
+- **Menus spéciaux** (Saint-Valentin, réveillon : menu imposé, carte habituelle non servie) : **reportés à plus tard**, décision du propriétaire. Piste retenue pour la suite : un type « Menu spécial » dans la page Événements, réutilisant l'éditeur de l'onglet Menus. La conception actuelle ne doit pas l'empêcher (le modèle d'événement doit pouvoir recevoir un type supplémentaire).
 
 ## Anti-objectifs (échec même si ça marche)
 
