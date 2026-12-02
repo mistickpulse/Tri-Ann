@@ -48,8 +48,8 @@ scripts: ["https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js", "
         <span>{{ "contact.subject" | t(lang) }} *</span>
         <select name="subject_type" required>
           <option value="">{{ "contact.subjectChoose" | t(lang) }}</option>
-          {%- for key in ["group", "menu", "allergies", "other"] %}
-          <option value="{{ ('contact.subjects.' + key) | t('fr') }}"{% if key == "group" %} data-group{% endif %}>{{ ('contact.subjects.' + key) | t(lang) }}</option>
+          {%- for key in ["group", "privatisation", "seminar", "menu", "allergies", "other"] %}
+          <option value="{{ ('contact.subjects.' + key) | t('fr') }}"{% if key == "group" %} data-group{% elif key in ["privatisation", "seminar"] %} data-event{% endif %}>{{ ('contact.subjects.' + key) | t(lang) }}</option>
           {%- endfor %}
         </select>
       </label>
@@ -63,6 +63,18 @@ scripts: ["https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js", "
           <option value="{{ 'contact.guestsMore' | t('fr') }}">{{ "contact.guestsMore" | t(lang) }}</option>
         </select>
       </label>
+      {#- Privatisation et séminaire : date et service, ajoutés à l'objet par contact.js (valeurs envoyées en français) #}
+      <div class="field-row" data-event-fields hidden>
+        <label class="field"><span>{{ "contact.date" | t(lang) }} *</span><input type="date" name="event_date" disabled></label>
+        <label class="field">
+          <span>{{ "contact.service" | t(lang) }} *</span>
+          <select name="service" disabled>
+            <option value="">{{ "contact.serviceChoose" | t(lang) }}</option>
+            <option value="{{ 'contact.lunch' | t('fr') | lower }}">{{ "contact.lunch" | t(lang) }}</option>
+            <option value="{{ 'contact.dinner' | t('fr') | lower }}">{{ "contact.dinner" | t(lang) }}</option>
+          </select>
+        </label>
+      </div>
       <div class="group-warning" role="alert" data-group-warning hidden>
         <p>{{ icon("info", 18) }} <span>{{ "contact.groupTooSmall" | t(lang) }}</span></p>
         <ul>

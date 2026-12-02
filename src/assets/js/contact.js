@@ -4,6 +4,9 @@
 // dans le tableau de bord EmailJS : aucune adresse e-mail n'apparaît dans le code du site.
 // Objet « Menu de groupe » : nombre de personnes obligatoire, et pas d'envoi en dessous de
 // GROUP_MIN (on invite à appeler le restaurant).
+// Objets « Privatisation » et « Séminaire » (data-event) : nombre de personnes (sans minimum),
+// date souhaitée et midi/soir obligatoires, ajoutés à l'objet du mail :
+// « Privatisation du restaurant – 30 personnes – 14/02/2027 soir ».
 const GROUP_MIN = 15;
 const form = document.querySelector("[data-contact-form]");
 if (form) {
@@ -11,6 +14,9 @@ if (form) {
   const button = form.querySelector('[type="submit"]');
   const guestsField = form.querySelector("[data-guests]");
   const warning = form.querySelector("[data-group-warning]");
+  const eventFields = form.querySelector("[data-event-fields]");
+  // Pas de date passée (aujourd'hui en heure de Paris)
+  form.event_date.min = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date());
   const templateId = form.dataset.template;
   window.emailjs?.init({ publicKey: form.dataset.publicKey });
 
@@ -20,14 +26,17 @@ if (form) {
   const syncGuests = compactSelect(form.guests);
 
   const isGroup = () => "group" in (form.subject_type.selectedOptions[0]?.dataset || {});
+  const isEvent = () => "event" in (form.subject_type.selectedOptions[0]?.dataset || {});
   const guests = () => parseInt(form.guests.value, 10); // NaN pour « Plus de 40 »
   const tooSmall = () => isGroup() && guests() > 0 && guests() < GROUP_MIN;
 
   function update() {
-    const group = isGroup();
-    guestsField.hidden = !group;
-    form.guests.disabled = !group;
-    form.guests.required = group;
+    const group = isGroup(), event = isEvent();
+    guestsField.hidden = !(group || event);
+    form.guests.disabled = !(group || event);
+    form.guests.required = group || event;
+    eventFields.hidden = !event;
+    for (const el of [form.event_date, form.service]) { el.disabled = !event; el.required = event; }
     const blocked = tooSmall();
     warning.hidden = !blocked;
     button.disabled = blocked;
@@ -45,7 +54,9 @@ if (form) {
     if (tooSmall()) { update(); return; }
     const select = form.restaurant;
     form.restaurant_label.value = select.selectedOptions[0]?.dataset.label || "";
-    form.subject.value = form.subject_type.value + (isGroup() ? ` – ${form.guests.value} personnes` : "");
+    form.subject.value = form.subject_type.value
+      + (isGroup() || isEvent() ? ` – ${form.guests.value} personne${form.guests.value === "1" ? "" : "s"}` : "")
+      + (isEvent() ? ` – ${form.event_date.value.split("-").reverse().join("/")} ${form.service.value}` : "");
 
     status.className = "form-status";
     status.textContent = form.dataset.msgSending;
