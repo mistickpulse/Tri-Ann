@@ -3,7 +3,7 @@ import { HtmlBasePlugin } from "@11ty/eleventy";
 import nunjucks from "nunjucks";
 import { addDays, parisToday, inWindow, formatTime } from "./src/assets/js/lib/dates.js";
 import { bannerOf, dateRangeText, dayText, sanitizeOuvertures, upcomingExceptions } from "./src/assets/js/lib/ouvertures.js";
-import { priceOf, isVisible, status, validateSpecial, mergeCuts } from "./src/assets/js/lib/specials.js";
+import { priceOf, isVisible, status, validateSpecial, mergeCuts, isLibraryOnly } from "./src/assets/js/lib/specials.js";
 import { isArchived, nextOccurrence, restaurantsOf, sanitizeEvenements } from "./src/assets/js/lib/recurrence.js";
 import readEventWords from "./src/_data/eventWords.js";
 
@@ -23,6 +23,7 @@ export default function (eleventyConfig) {
     const { specialites = [] } = JSON.parse(readFileSync("src/_data/specialites.json", "utf8"));
     const ORDER = ["salee", "sucree", "cocktail"]; // galette salée, crêpe sucrée, puis cocktail
     return specialites
+      .filter((s) => !isLibraryOnly(s)) // en bibliothèque seulement (pas programmée) : jamais sur le site, sans avertissement
       .filter((s) => {
         const errors = validateSpecial(s, slugs);
         if (errors.length) console.warn(`[specialites.json] « ${s.id} » ignorée : ${errors.join(" ")}`);
