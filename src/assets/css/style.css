@@ -544,7 +544,7 @@ button.cal-cell:hover { border-color: var(--accent); }
 .cal-closed { align-items: flex-start; }
 .cal-closed .cal-dot { margin-top: .2em; }
 .cal-closed-city { color: var(--ink); }
-.cal-cell.has-closure:not(.has-events) { background: repeating-linear-gradient(135deg, var(--bg-alt) 0 6px, transparent 6px 12px); }
+.cal-cell.all-closed:not(.has-events) { background: repeating-linear-gradient(135deg, var(--bg-alt) 0 6px, transparent 6px 12px); }
 .cal-closures { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: -4px 0 10px; }
 .cal-closures .cal-closed { font-size: .78rem; }
 /* Affiche de l'événement : en grand dans le détail (clic = plein écran), vignette dans « À venir » */

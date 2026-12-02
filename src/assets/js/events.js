@@ -126,7 +126,9 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
         const evs = eventsOn(d);
         const closures = closuresOn(d);
         const past = d < today;
-        const cls = ["cal-cell", past && "is-past", iso(d) === iso(today) && "is-today", evs.length && "has-events", closures.length && "has-closure", selected && iso(d) === iso(selected) && "is-selected"].filter(Boolean).join(" ");
+        // Case hachurée seulement si tous les restaurants affichés sont fermés toute la journée (pas pour un seul des 3)
+        const allClosed = closures.length === 1 && !closures[0].slugs.length && closures[0].label === LABELS.closed;
+        const cls = ["cal-cell", past && "is-past", iso(d) === iso(today) && "is-today", evs.length && "has-events", closures.length && "has-closure", allClosed && "all-closed", selected && iso(d) === iso(selected) && "is-selected"].filter(Boolean).join(" ");
         const pills = evs.map((e) => `<span class="cal-pill">${dots(e.restaurants)}<span class="cal-pill-name">${esc(t(e.short) || t(e.name))}</span></span>`).join("");
         const label = [longDate(d), closureText(closures), evs.map((e) => t(e.name)).join(", ")].filter(Boolean).join(" : ");
         cells.push(evs.length || closures.length
