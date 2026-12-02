@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_PRICES, priceOf, isVisible, status, currentFor, upcomingFor,
-  replacementCandidates, applyPublish, validateSpecial, slugify, mergeCuts, archiveGroups, newSpecialId, withdraw, syncPieces,
+  replacementCandidates, applyPublish, validateSpecial, slugify, mergeCuts, archiveGroups, newSpecialId, withdraw, syncPieces, isLibraryOnly, libraryItems, addToLibrary, editContent, scheduleConflicts, schedule, withdrawAt, changeDates,
   nameConflict, reactivate,
 } from "../src/assets/js/lib/specials.js";
 
@@ -294,12 +294,13 @@ test("withdraw : retirer une remplaçante rend leur place aux remplacées", () =
   let list = [sp({ id: "v", from: "2026-11-01", etablissements: ["tous"] })];
   list = applyPublish(list, sp({ id: "n", name: "La Nouvelle", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["v"]);
   list = withdraw(list, "n", TODAY);
-  assert.equal(list.find((s) => s.id === "n"), undefined, "jamais parue : supprimée, pas archivée");
+  const n = list.find((s) => s.id === "n");
+  assert.ok(isLibraryOnly(n), "jamais parue : revient en bibliothèque, pas archivée");
   const piece = list.find((s) => s.id === "v--2026-12-10");
   assert.equal(piece.until, null);
   assert.equal(piece.replacedBy, undefined);
   assert.deepEqual(currentFor(list, "moussy-le-neuf", "2026-12-15").map((s) => s.name), ["La Potimarron"]);
-  assert.equal(mergeCuts(list, "2026-12-15").length, 1, "seulement v (regroupée) : n a été supprimée");
+  assert.equal(mergeCuts(list, "2026-12-15").length, 1, "seulement v (regroupée) : n est en bibliothèque, jamais sur le site");
 });
 
 test("syncPieces : modifier un morceau change le plat partout (pas les dates ni les restaurants)", () => {
@@ -366,4 +367,150 @@ test("archiveGroups : deux fiches du même nom (doublon ancien) = une seule arch
   const groups = archiveGroups(list, TODAY);
   assert.equal(groups.length, 1);
   assert.equal(groups[0].id, "framboyant");
+});
+
+// ---------- Bibliothèque et programmation ----------
+
+const lib = (over = {}) => sp({ etablissements: [], from: null, until: null, ...over });
+
+test("fiche de bibliothèque : valide, jamais visible, ignorée de la carte", () => {
+  const l = lib({ id: "raclette", name: "La Raclette" });
+  assert.ok(isLibraryOnly(l));
+  assert.equal(isLibraryOnly(sp({ from: TODAY })), false);
+  assert.deepEqual(validateSpecial(l, SLUGS), []);
+  assert.ok(validateSpecial(lib({ name: "" }), SLUGS).length > 0, "contenu toujours vérifié");
+  assert.equal(status(l, TODAY), "bibliotheque");
+  assert.equal(isVisible(l, TODAY), false);
+  for (const slug of SLUGS) assert.deepEqual(currentFor([l], slug, TODAY), []);
+  assert.deepEqual(mergeCuts([l, sp({ id: "x", name: "X" })], TODAY).map((s) => s.id), ["x"]);
+  assert.deepEqual(archiveGroups([l], TODAY), []);
+  assert.deepEqual(replacementCandidates([l], sp({ id: "d", from: "2026-12-10", etablissements: ["tous"] }), TODAY), []);
+});
+
+test("addToLibrary : nouvelle fiche sans date ni restaurant ; même nom = refus", () => {
+  const base = [sp({ id: "potimarron", from: "2026-10-05" })];
+  const r = addToLibrary(base, { type: "salee", name: "La Raclette", description: "Galette", price: null }, TODAY);
+  assert.equal(r.error, undefined);
+  assert.equal(r.id, "la-raclette");
+  const added = r.list.find((s) => s.id === r.id);
+  assert.ok(isLibraryOnly(added));
+  assert.deepEqual(validateSpecial(added, SLUGS), []);
+  assert.match(addToLibrary(r.list, { type: "salee", name: "la raclette", description: "x" }, TODAY).error, /existe déjà/);
+  assert.match(addToLibrary(base, { type: "salee", name: "La Potimarron", description: "x" }, TODAY).error, /existe déjà/);
+});
+
+test("libraryItems : chaque spéciale une seule fois, avec son état", () => {
+  let list = [
+    sp({ id: "potimarron", from: "2026-10-05", etablissements: ["tous"] }),
+    lib({ id: "raclette", name: "La Raclette" }),
+    sp({ id: "tatin", type: "sucree", name: "La Tatin", until: "2026-12-01" }),
+    sp({ id: "neige", type: "sucree", name: "La Neige", from: "2026-12-20", etablissements: ["lagny-le-sec"] }),
+  ];
+  list = applyPublish(list, sp({ id: "b", name: "B", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["potimarron"]);
+  const items = libraryItems(list, TODAY);
+  assert.deepEqual(items.map((i) => i.id), ["b", "potimarron", "raclette", "neige", "tatin"], "salées puis sucrées, par nom");
+  const p = items.find((i) => i.id === "potimarron");
+  assert.equal(p.state, "carte");
+  assert.deepEqual(p.now, SLUGS);
+  assert.equal(items.find((i) => i.id === "raclette").state, "bibliotheque");
+  assert.equal(items.find((i) => i.id === "tatin").state, "archive");
+  const n = items.find((i) => i.id === "neige");
+  assert.equal(n.state, "programmee");
+  assert.deepEqual(n.later, ["lagny-le-sec"]);
+});
+
+test("schedule : une fiche de bibliothèque programmée à Moussy remplace la Potimarron seulement à Moussy", () => {
+  let list = [sp({ id: "potimarron", from: "2026-10-05", etablissements: ["tous"] }), lib({ id: "raclette", name: "La Raclette" })];
+  const r = schedule(list, "raclette", { etablissements: ["moussy-le-neuf"], from: "2026-12-03", until: null }, ["potimarron"], TODAY);
+  assert.equal(r.error, undefined);
+  assert.equal(r.id, "raclette");
+  list = r.list;
+  assert.equal(list.filter((s) => s.name === "La Raclette").length, 1, "pas de doublon");
+  assert.deepEqual(list.find((s) => s.id === "raclette").etablissements, ["moussy-le-neuf"]);
+  assert.deepEqual(list.find((s) => s.id === "potimarron").etablissements, ["lagny-le-sec", "saint-maximin"]);
+  assert.equal(list.find((s) => s.id === "potimarron--2026-12-03").until, "2026-12-02");
+});
+
+test("schedule : déjà à la carte ou programmée dans un des restaurants choisis = refus", () => {
+  const list = [sp({ id: "potimarron", from: "2026-10-05", etablissements: ["moussy-le-neuf"] }), sp({ id: "v", name: "V", from: "2026-12-20", etablissements: ["lagny-le-sec"] })];
+  assert.deepEqual(scheduleConflicts(list, "potimarron", ["moussy-le-neuf", "lagny-le-sec"], TODAY), ["moussy-le-neuf"]);
+  assert.deepEqual(scheduleConflicts(list, "v", SLUGS, TODAY), ["lagny-le-sec"]);
+  assert.match(schedule(list, "potimarron", { etablissements: ["moussy-le-neuf"], from: "2026-12-10" }, [], TODAY).error, /Moussy|déjà/);
+  assert.match(schedule(list, "inconnue", { etablissements: ["moussy-le-neuf"], from: "2026-12-10" }, [], TODAY).error, /introuvable/);
+});
+
+test("schedule : déjà servie ailleurs → un morceau de la même fiche (un seul plat sur la carte)", () => {
+  let list = [sp({ id: "potimarron", from: "2026-10-05", etablissements: ["lagny-le-sec"] })];
+  const r = schedule(list, "potimarron", { etablissements: ["moussy-le-neuf", "saint-maximin"], from: "2026-12-10", until: "2026-12-31" }, [], TODAY);
+  assert.equal(r.error, undefined);
+  list = r.list;
+  const piece = list.find((s) => s.id === r.id);
+  assert.equal(r.id, "potimarron--2026-12-10");
+  assert.deepEqual(piece.etablissements, ["moussy-le-neuf", "saint-maximin"]);
+  assert.equal(piece.until, "2026-12-31");
+  assert.equal(list.find((s) => s.id === "potimarron").from, "2026-10-05", "la fiche servie à Lagny ne bouge pas");
+  assert.equal(mergeCuts(list, "2026-12-15").filter((s) => s.name === "La Potimarron").length, 1);
+  assert.equal(libraryItems(list, TODAY).length, 1);
+});
+
+test("schedule : une archive est remise à la carte (même fiche, retrait avant parution = retour à l'archive)", () => {
+  let list = [sp({ id: "tatin", name: "La Tatin", type: "sucree", from: "2026-10-05", until: "2026-12-01", etablissements: ["moussy-le-neuf"] })];
+  const r = schedule(list, "tatin", { etablissements: ["lagny-le-sec"], from: "2026-12-05" }, [], TODAY);
+  list = r.list;
+  assert.equal(list.length, 1);
+  assert.equal(r.id, "tatin");
+  assert.deepEqual(list[0].etablissements, ["lagny-le-sec"]);
+  assert.equal(list[0].until, null);
+  list = withdraw(list, "tatin", TODAY);
+  assert.equal(list[0].until, "2026-12-01");
+  assert.deepEqual(list[0].etablissements, ["moussy-le-neuf"]);
+});
+
+test("editContent : change le contenu de toutes les fiches du plat, jamais les dates ; nom déjà pris = refus", () => {
+  let list = [sp({ id: "poti", etablissements: ["tous"], from: "2026-10-05" }), lib({ id: "raclette", name: "La Raclette" })];
+  list = applyPublish(list, sp({ id: "a", name: "A", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["poti"]);
+  const r = editContent(list, "poti", { name: "La Potimarron", description: "Neuve", price: 17, type: "salee", image: "/x.jpg", allergens: ["lait"] }, TODAY);
+  assert.equal(r.error, undefined);
+  for (const id of ["poti", "poti--2026-12-10"]) {
+    const s = r.list.find((x) => x.id === id);
+    assert.equal(s.description, "Neuve");
+    assert.equal(s.price, 17);
+  }
+  assert.equal(r.list.find((x) => x.id === "poti--2026-12-10").until, "2026-12-09");
+  assert.match(editContent(list, "poti", { name: "La Raclette", description: "x", type: "salee" }, TODAY).error, /existe déjà/);
+});
+
+test("withdrawAt : retirer d'un seul restaurant une fiche à plusieurs restaurants", () => {
+  // Pas encore parue : elle perd seulement ce restaurant
+  let list = [sp({ id: "n", name: "N", from: "2026-12-10", etablissements: ["tous"] })];
+  let out = withdrawAt(list, "n", "lagny-le-sec", TODAY);
+  assert.deepEqual(out.filter((s) => s.name === "N").map((s) => s.etablissements), [["moussy-le-neuf", "saint-maximin"]]);
+  // Déjà à la carte : le morceau de ce restaurant part dans les archives
+  list = [sp({ id: "p", from: "2026-10-05", etablissements: ["moussy-le-neuf", "lagny-le-sec"] })];
+  out = withdrawAt(list, "p", "moussy-le-neuf", TODAY);
+  assert.deepEqual(currentFor(out, "moussy-le-neuf", TODAY), []);
+  assert.deepEqual(currentFor(out, "lagny-le-sec", TODAY).map((s) => s.id), ["p"]);
+  assert.equal(archiveGroups(out, TODAY).length, 1);
+  // Un seul restaurant : comme withdraw
+  const one = withdrawAt([sp({ id: "q", from: "2026-11-01", etablissements: ["moussy-le-neuf"] })], "q", "moussy-le-neuf", TODAY);
+  assert.equal(one[0].until, "2026-12-01");
+  // Retirée d'un restaurant : les fiches qu'elle y remplaçait reviennent
+  list = [sp({ id: "v", name: "V", from: "2026-11-01", etablissements: ["moussy-le-neuf"] })];
+  list = applyPublish(list, sp({ id: "n", name: "N", from: "2026-12-10", etablissements: ["moussy-le-neuf", "lagny-le-sec"] }), ["v"]);
+  out = withdrawAt(list, "n", "moussy-le-neuf", TODAY);
+  assert.equal(out.find((s) => s.id === "v").until, null);
+});
+
+test("changeDates : nouvelle date de début, les remplacées suivent", () => {
+  let list = [sp({ id: "v", from: "2026-11-01", etablissements: ["moussy-le-neuf"] })];
+  list = applyPublish(list, sp({ id: "n", name: "N", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["v"]);
+  list = changeDates(list, "n", "2026-12-15", "2026-12-31");
+  assert.equal(list.find((s) => s.id === "n").until, "2026-12-31");
+  assert.equal(list.find((s) => s.id === "v").until, "2026-12-14");
+});
+
+test("withdraw : une spéciale commencée aujourd'hui garde des dates valides", () => {
+  const out = withdraw([sp({ id: "n", from: TODAY })], "n", TODAY);
+  assert.deepEqual(validateSpecial(out[0], SLUGS), []);
+  assert.equal(status(out[0], TODAY), "archive");
 });

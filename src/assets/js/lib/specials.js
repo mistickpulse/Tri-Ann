@@ -7,9 +7,14 @@ export const ALL_SLUGS = ["moussy-le-neuf", "lagny-le-sec", "saint-maximin"];
 
 export const priceOf = (s) => (typeof s.price === "number" && s.price > 0 ? s.price : DEFAULT_PRICES[s.type] ?? null);
 
-export const isVisible = (s, iso) => inWindow(iso, s.from || null, s.until || null);
+// Fiche « bibliothèque seule » : la spéciale existe (contenu complet) mais n'est programmée nulle part.
+// Représentation : etablissements: [], from: null, until: null. Jamais sur le site, jamais d'avertissement au build.
+export const isLibraryOnly = (s) => !(s.etablissements || []).length && !s.from && !s.until;
+
+export const isVisible = (s, iso) => !isLibraryOnly(s) && inWindow(iso, s.from || null, s.until || null);
 
 export function status(s, iso) {
+  if (isLibraryOnly(s)) return "bibliotheque";
   if (s.until && s.until < iso) return "archive";
   if (s.from && s.from > iso) return "a-venir";
   return "en-cours";
@@ -113,9 +118,13 @@ export function withdraw(list, id, iso) {
     if (s.id === id) {
       if (!notYet) {
         const { archived, ...rest } = s;
-        return [{ ...rest, until: yesterday }];
+        return [{ ...rest, until: yesterday, from: s.from && s.from > yesterday ? yesterday : s.from }];
       }
-      if (!s.archived) return [];
+      if (!s.archived) {
+        if (s.id !== baseId(s.id)) return []; // morceau jamais paru : il disparaît, le plat reste dans sa fiche
+        const { replacedBy, untilBefore, ...rest } = s;
+        return [{ ...rest, etablissements: [], from: null, until: null }]; // toute neuve : retour en bibliothèque
+      }
       const { archived, replacedBy, untilBefore, ...rest } = s;
       return [{ ...rest, ...archived }];
     }
@@ -184,6 +193,7 @@ export function syncPieces(list, id) {
 export function mergeCuts(list, iso) {
   const groups = new Map();
   for (const s of list) {
+    if (isLibraryOnly(s)) continue; // bibliothèque seule : jamais sur le site
     const key = baseId(s.id);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(s);
@@ -250,6 +260,7 @@ export function validateSpecial(s, allowedSlugs = ALL_SLUGS) {
   if (!String(s.name || "").trim()) errors.push("Le nom est obligatoire.");
   if (!String(s.description || "").trim()) errors.push("La description est obligatoire.");
   if (!TYPES.includes(s.type)) errors.push("Le type doit être salée, sucrée ou cocktail.");
+  if (isLibraryOnly(s)) return errors; // bibliothèque seule : ni restaurant ni date à vérifier
   const etabs = s.etablissements || [];
   if (!etabs.length) errors.push("Choisis au moins un restaurant.");
   else if (etabs.some((e) => e !== "tous" && !allowedSlugs.includes(e))) errors.push("Restaurant inconnu.");
@@ -270,3 +281,129 @@ export const slugify = (name) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
+
+// ---------- Bibliothèque et programmation (vue Spéciales de l'espace équipe) ----------
+// La bibliothèque montre chaque spéciale une seule fois (fiches de même nom et morceaux de fiche coupée regroupés).
+// Le contenu (nom, texte, prix, photo, allergènes) s'y modifie ; dates et restaurants se règlent dans les files.
+
+const TYPE_ORDER = ["salee", "sucree", "cocktail"];
+const LIVE = ["en-cours", "a-venir"];
+const strip = ({ replacedBy, untilBefore, archived, ...rest }) => rest;
+const oops = (error) => ({ error });
+
+// Toutes les fiches d'une spéciale : morceaux de sa fiche principale et fiches du même nom
+function groupParts(list, groupId) {
+  const main = list.find((s) => s.id === groupId);
+  if (!main) return [];
+  const key = nameKey(main);
+  return list.filter((s) => baseId(s.id) === groupId || (key && nameKey(s) === key));
+}
+
+// [{ id, special, state: "carte"|"programmee"|"bibliotheque"|"archive", now: slugs, later: slugs }]
+export function libraryItems(list, iso) {
+  const groups = new Map();
+  for (const s of list) {
+    const key = nameKey(s) || baseId(s.id);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  }
+  const out = [...groups.values()].map((parts) => {
+    const id = baseId(mainOf(parts).id);
+    const at = (st) => inOrder(parts.filter((s) => status(s, iso) === st).flatMap(restaurantsOf));
+    const now = at("en-cours"), later = at("a-venir");
+    const state = now.length ? "carte" : later.length ? "programmee"
+      : parts.some((s) => status(s, iso) === "bibliotheque") ? "bibliotheque" : "archive";
+    return { id, special: parts.find((s) => s.id === id) || parts[0], state, now, later };
+  });
+  return out.sort((a, b) => TYPE_ORDER.indexOf(a.special.type) - TYPE_ORDER.indexOf(b.special.type)
+    || a.special.name.localeCompare(b.special.name, "fr"));
+}
+
+// Nouvelle spéciale en bibliothèque (sans date ni restaurant). Nom déjà pris = refus (une spéciale n'existe qu'une fois).
+export function addToLibrary(list, content, iso) {
+  if (nameConflict(list, { name: content.name }, iso)) return oops(`« ${content.name} » existe déjà dans la bibliothèque : modifie-la plutôt.`);
+  const id = newSpecialId(list, content.name, iso);
+  const entry = {
+    id, type: content.type, name: content.name, description: content.description || "", description_en: content.description_en || "",
+    price: content.price ?? null, image: content.image ?? null, allergens: content.allergens ?? null,
+    etablissements: [], from: null, until: null,
+  };
+  return { list: [...list, entry], id };
+}
+
+// Contenu modifié depuis la bibliothèque : recopié dans toutes les fiches de la spéciale (dates et restaurants intacts)
+export function editContent(list, groupId, content, iso) {
+  const main = list.find((s) => s.id === groupId);
+  if (!main) return oops("Spéciale introuvable : recharge la page.");
+  const parts = groupParts(list, groupId);
+  if (nameKey(content) !== nameKey(main)) {
+    const clash = list.some((s) => !parts.includes(s) && nameKey(s) === nameKey(content));
+    if (clash) return oops(`« ${content.name} » existe déjà dans la bibliothèque : choisis un autre nom.`);
+  }
+  const allergensChanged = "allergens" in content && JSON.stringify(content.allergens) !== JSON.stringify(main.allergens);
+  return {
+    list: list.map((s) => {
+      if (!parts.includes(s)) return s;
+      const out = { ...s };
+      for (const k of CONTENT) if (k in content) out[k] = content[k];
+      if (allergensChanged && !("allergensInferred" in content)) delete out.allergensInferred;
+      return out;
+    }),
+  };
+}
+
+// Restaurants (parmi slugs) où la spéciale est déjà à la carte ou programmée
+export function scheduleConflicts(list, groupId, slugs, iso) {
+  const live = groupParts(list, groupId).filter((s) => LIVE.includes(status(s, iso)));
+  return inOrder(live.flatMap(restaurantsOf).filter((r) => slugs.includes(r)));
+}
+
+// Programmer une spéciale de la bibliothèque dans des restaurants. Renvoie { list, id } ou { error }.
+// - jamais programmée : sa fiche reçoit dates et restaurants ;
+// - seulement en archives : remise à la carte (même fiche, « archived » garde ses dates d'avant) ;
+// - déjà servie ou programmée ailleurs : un morceau « <id>--<from> » de la même fiche (un seul plat sur le site).
+// replacedIds : remplacement direct (applyPublish : coupe, replacedBy…).
+export function schedule(list, groupId, { etablissements, from, until = null }, replacedIds = [], iso) {
+  const main = list.find((s) => s.id === groupId);
+  if (!main) return oops("Spéciale introuvable : recharge la page.");
+  const taken = scheduleConflicts(list, groupId, restaurantsOf({ etablissements }), iso);
+  if (taken.length) return oops(`« ${main.name} » est déjà à la carte ou programmée à ${taken.join(", ")} : change plutôt sa date.`);
+  const parts = groupParts(list, groupId);
+  const dates = { etablissements, from, until: until || null };
+  const replaced = replacedIds.filter((id) => list.some((s) => s.id === id) && !parts.some((p) => p.id === id));
+  const live = parts.filter((s) => LIVE.includes(status(s, iso)));
+  if (!live.length && isLibraryOnly(main)) {
+    return { list: applyPublish(list, { ...strip(main), ...dates }, replaced), id: groupId };
+  }
+  if (!live.length) {
+    const r = reactivate(list, groupId);
+    const draft = { ...strip(r.list.find((s) => s.id === groupId)), ...dates, archived: r.archived };
+    return { list: applyPublish(r.list, draft, replaced), id: groupId };
+  }
+  const id = freeId(`${groupId}--${from}`, list);
+  return { list: applyPublish(list, { ...strip(main), ...dates, id }, replaced), id };
+}
+
+// « Retirer » depuis la file d'un restaurant : seulement dans ce restaurant (la fiche est coupée si elle en a d'autres)
+export function withdrawAt(list, id, slug, iso) {
+  const target = list.find((s) => s.id === id);
+  if (!target) return list;
+  const theirs = restaurantsOf(target);
+  if (!theirs.includes(slug) || theirs.length <= 1) return withdraw(list, id, iso);
+  const pieceId = freeId(`${baseId(id)}--${iso}`, list);
+  const { archived, ...rest } = target;
+  const split = list.map((s) => {
+    if (s.id === id) return { ...s, etablissements: theirs.filter((r) => r !== slug) };
+    // ce qu'elle remplaçait dans ce restaurant seulement : rattaché au morceau retiré
+    if (s.replacedBy === id && restaurantsOf(s).every((r) => r === slug)) return { ...s, replacedBy: pieceId };
+    return s;
+  });
+  split.push({ ...rest, id: pieceId, etablissements: [slug] });
+  return withdraw(split, pieceId, iso);
+}
+
+// « Changer la date » d'une fiche programmée ou à la carte (les fiches qu'elle remplace suivent)
+export function changeDates(list, id, from, until = null) {
+  const s = list.find((x) => x.id === id);
+  return s ? applyPublish(list, { ...s, from, until: until || null }, []) : list;
+}

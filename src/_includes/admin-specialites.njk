@@ -1,162 +1,133 @@
 {#- Vue « Spéciales » de l'espace équipe, incluse dans src/admin/outil.njk (chiffrée avec lui).
-    Tableau « En ce moment / À venir » par restaurant, formulaire (création, modification, « Remettre à la carte »),
-    bloc « Remplace », aperçu, archives, « Retirer de la carte ». Logique : src/assets/js/lib/specials.js.
+    Deux parties : BIBLIOTHÈQUE (chaque spéciale une seule fois ; contenu seulement) et PROGRAMMATION (une file par restaurant).
+    On glisse une spéciale de la bibliothèque dans une file (souris ou doigt : événements pointer) → fenêtre de publication.
+    Logique : src/assets/js/lib/specials.js (schedule, withdrawAt, changeDates, addToLibrary, editContent…).
     Publie src/_data/specialites.json (+ la photo dans src/assets/img/speciales/) via window.TriAnnAdmin (admin-publier.njk). -#}
 <style>
-  .view-specialites .sp-wide { grid-column: 1 / -1; }
+  .view-specialites { grid-template-columns: 1fr !important; }
   .sp-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
   .sp-head h2 { margin-right: auto; }
-  .sp-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
-  .sp-resto { border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); padding: 10px; display: grid; gap: 8px; align-content: start; }
-  .sp-resto h3 { margin: 0; font: 700 .98rem "Playfair Display", serif; }
-  .sp-cell { display: grid; gap: 4px; }
-  .sp-cell > b { font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-  .sp-chip { display: grid; grid-template-columns: 40px 1fr; gap: 2px 8px; align-items: center; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 9px; padding: 5px 8px 5px 5px; cursor: pointer; }
-  .sp-chip:hover, .sp-chip[aria-current="true"] { border-color: var(--accent); }
-  .sp-chip img, .sp-chip .noimg { grid-row: 1 / span 2; width: 40px; height: 40px; border-radius: 6px; object-fit: cover; background: var(--bg); }
-  .sp-chip span { font-weight: 650; font-size: .9rem; line-height: 1.25; }
-  .sp-chip small { color: var(--muted); font-size: .76rem; }
-  .sp-chip.later { border-style: dashed; }
-  .sp-chip.later small { color: var(--accent); }
+  .sp-filters { display: flex; flex-wrap: wrap; gap: 4px; background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+  .sp-filters button { border: 0; background: none; color: var(--muted); border-radius: 999px; padding: .3em .8em; cursor: pointer; font-weight: 600; }
+  .sp-filters button[aria-pressed="true"] { background: var(--accent); color: #141110; }
+  .sp-lib { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+  .sp-item { display: grid; grid-template-columns: auto 56px 1fr; gap: 2px 10px; align-items: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 6px 8px 6px 4px; cursor: pointer; }
+  .sp-item[aria-selected="true"] { border-color: var(--accent); }
+  .sp-item .handles { grid-row: 1 / span 3; display: grid; gap: 4px; }
+  .sp-grip { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 8px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; font-size: 1.1rem; line-height: 1; padding: 0; }
+  .sp-grip:hover { border-color: var(--accent); }
+  .sp-grip svg { width: 20px; height: 20px; }
+  .sp-item > img, .sp-item > .noimg { grid-row: 1 / span 3; width: 56px; height: 56px; border-radius: 8px; object-fit: cover; background: var(--bg); }
+  .sp-item b { font-size: .92rem; line-height: 1.25; }
+  .sp-item small { color: var(--muted); font-size: .76rem; }
+  .sp-item small.on { color: var(--accent); }
+  .sp-item .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+  .sp-item .acts [data-program] { display: none; }
+  .sp-item[aria-selected="true"] .acts [data-program] { display: inline-block; }
   .sp-none { color: var(--muted); font-size: .85rem; margin: 0; }
-  .sp-mode { font-size: .85rem; color: var(--accent); font-weight: 600; margin: 0; }
+  .sp-multi { border: 2px dashed var(--line); border-radius: 12px; padding: 12px; text-align: center; color: var(--muted); font-weight: 600; display: flex; gap: 8px; align-items: center; justify-content: center; }
+  .sp-multi svg { width: 22px; height: 22px; }
+  .sp-queues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 860px) { .sp-queues { grid-template-columns: 1fr; } }
+  .sp-queue { border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); padding: 10px; display: grid; gap: 6px; align-content: start; }
+  .sp-queue h3 { margin: 0; font: 700 1rem "Playfair Display", serif; }
+  .sp-queue h4 { margin: 4px 0 0; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .sp-sep { border: 0; border-top: 1px dashed var(--line); margin: 6px 0 0; width: 100%; }
+  .sp-row { display: grid; grid-template-columns: 74px 1fr; gap: 6px; align-items: start; font-size: .9rem; }
+  .sp-row > span { color: var(--muted); font-size: .78rem; padding-top: 2px; }
+  .sp-row > div { display: grid; gap: 4px; }
+  .sp-entry { background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 6px 8px; display: grid; gap: 2px; }
+  .sp-entry.later { border-style: dashed; }
+  .sp-entry b { font-size: .9rem; }
+  .sp-entry small { color: var(--muted); font-size: .78rem; }
+  .sp-entry .acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+  .sp-drop { border: 2px dashed var(--line); border-radius: 10px; padding: 12px 8px; text-align: center; color: var(--muted); font-size: .85rem; }
+  .sp-queue.sp-over { border-color: var(--accent); }
+  .sp-queue.sp-over .sp-drop, .sp-multi.sp-over { border-color: var(--accent); color: var(--accent); background: rgba(143,168,181,.12); }
+  .sp-ghost { position: fixed; z-index: 60; pointer-events: none; max-width: 240px; padding: 8px 12px; border-radius: 10px; background: var(--accent); color: #141110; font-weight: 700; box-shadow: 0 14px 40px rgba(0,0,0,.55); transform: translate(-50%, -120%); }
+  body.sp-dragging { user-select: none; -webkit-user-select: none; cursor: grabbing; }
+  /* Fenêtres */
+  .sp-dlg { width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); }
+  .sp-dlg::backdrop { background: rgba(0,0,0,.6); }
+  .sp-dlg form { display: grid; gap: 12px; padding: 16px; }
+  .sp-dlg h2 { margin: 0; font: 700 1.15rem "Playfair Display", serif; }
   .sp-photo { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .sp-photo img { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; background: var(--bg); }
   .sp-photo input[type=file] { flex: 1; min-width: 180px; }
   .sp-replace { border: 1px dashed var(--accent); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; margin: 0; }
   .sp-replace legend { font-size: .82rem; color: var(--accent); font-weight: 700; padding: 0 4px; }
   .sp-replace label { display: flex; gap: 8px; align-items: flex-start; font-size: .9rem; }
   .sp-replace input { width: 18px; height: 18px; flex: none; margin-top: .15em; }
   .sp-replace small { color: var(--muted); }
-  .sp-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sp-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
   .sp-errs { margin: 0; padding: 8px 10px 8px 28px; border: 1px solid var(--ko); border-radius: 10px; color: var(--ko); font-size: .9rem; }
   .sp-errs[hidden], .sp-replace[hidden] { display: none; }
-  /* L'aperçu suit le défilement seulement le long du formulaire : il ne doit jamais passer sur les archives */
-  .view-specialites .preview-wrap { position: static; align-self: stretch; }
-  .view-specialites .sp-sticky { position: sticky; top: 72px; }
-  @media (max-width: 980px) { .view-specialites .sp-sticky { position: static; } }
+  .sp-where { font-size: .9rem; margin: 0; }
+  .sp-col { display: grid; gap: 10px; align-content: start; }
   /* Aperçu : proche de la carte « spéciale » du site (fond clair) */
-  .sp-card { max-width: 380px; margin: 0 auto; background: #fbf8f3; color: #2a211b; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  .sp-card { max-width: 340px; width: 100%; margin: 0 auto; background: #fbf8f3; color: #2a211b; border-radius: 16px; overflow: hidden; box-shadow: 0 14px 40px rgba(0,0,0,.4); }
   .sp-card img, .sp-card .noimg { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #e9e1d6; }
-  .sp-card .body { padding: 16px 18px 20px; }
+  .sp-card .body { padding: 14px 16px 16px; }
   .sp-card .tag { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #4f6875; background: #e3ebef; padding: 4px 10px; border-radius: 999px; margin-bottom: 8px; }
-  .sp-card h3 { margin: 0 0 6px; font: 700 1.3rem "Playfair Display", serif; }
+  .sp-card h3 { margin: 0 0 6px; font: 700 1.25rem "Playfair Display", serif; }
   .sp-card p { margin: 0 0 .6em; color: #6b625b; font-size: .92rem; }
-  .sp-card .price { font: 700 1.2rem "Playfair Display", serif; color: #4f6875; margin: 0; }
+  .sp-card .price { font: 700 1.15rem "Playfair Display", serif; color: #4f6875; margin: 0; }
   .sp-card .where { border-top: 1px solid #e4dbcf; margin-top: 10px; padding-top: 8px; font-size: .8rem; }
-  .sp-archives { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
-  .sp-archives li { display: grid; grid-template-columns: 64px 1fr; gap: 4px 10px; align-items: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
-  .sp-archives img, .sp-archives .noimg { grid-row: 1 / span 3; width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: var(--bg); }
-  .sp-archives b { font-size: .92rem; }
-  .sp-archives small { color: var(--muted); font-size: .78rem; }
-  .sp-archives .btn { justify-self: start; }
+  .sp-two { display: grid; grid-template-columns: 1fr 250px; gap: 14px; align-items: start; }
   @media (max-width: 700px) {
-    /* iPhone : pas de zoom automatique dans les champs */
-    .view-specialites :is(input, select, textarea) { font-size: 16px; }
-    .view-specialites .row { grid-template-columns: 1fr; }
-    .view-specialites .row.keep { grid-template-columns: 1fr 1fr; }
+    .view-specialites :is(input, select, textarea) { font-size: 16px; } /* iPhone : pas de zoom dans les champs */
+    .sp-two { grid-template-columns: 1fr; }
+    .sp-dlg { width: 100vw; max-width: 100vw; max-height: 100dvh; border-radius: 0; margin: 0; }
+    .sp-lib { grid-template-columns: 1fr; }
+    .sp-card img, .sp-card .noimg { aspect-ratio: 16 / 9; }
   }
 </style>
 
 <main class="view-specialites" data-sp>
-  <section class="card sp-wide">
+  <section class="card">
     <div class="sp-head">
-      <h2>En ce moment et à venir</h2>
+      <h2>Bibliothèque</h2>
+      <div class="sp-filters" role="group" aria-label="Filtrer" data-sp-filters>
+        <button type="button" data-filter="" aria-pressed="true">Toutes</button>
+        <button type="button" data-filter="salee" aria-pressed="false">Salées</button>
+        <button type="button" data-filter="sucree" aria-pressed="false">Sucrées</button>
+        <button type="button" data-filter="cocktail" aria-pressed="false">Cocktails</button>
+      </div>
       <button class="btn small primary" type="button" data-sp-new>+ Nouvelle spéciale</button>
     </div>
-    <p class="muted">Touchez une spéciale pour la modifier. En pointillés : programmée, pas encore sur le site.</p>
-    <div class="sp-board" data-sp-board><p class="sp-none">Chargement…</p></div>
+    <p class="muted">Toutes les spéciales, une seule fois chacune (archives comprises). Glisser <b>⠿</b> dans la file d'un restaurant, ou le pictogramme « plusieurs restaurants » sur la zone du même nom. Sur téléphone : toucher une spéciale puis « Programmer ».</p>
+    <ul class="sp-lib" data-sp-lib><li class="sp-none">Chargement…</li></ul>
   </section>
 
-  <form class="editor" data-sp-form novalidate>
-    <section class="card">
-      <h2 data-sp-title>Nouvelle spéciale</h2>
-      <p class="sp-mode" data-sp-mode hidden></p>
-      <div class="row keep">
-        <label class="f">Type
-          <select data-k="type">
-            <option value="salee">Galette salée</option>
-            <option value="sucree">Crêpe sucrée</option>
-            <option value="cocktail">Cocktail</option>
-          </select>
-        </label>
-        <label class="f">Prix (€)
-          <input data-k="price" type="text" inputmode="decimal" autocomplete="off">
-        </label>
-      </div>
-      <label class="f">Nom (visible sur le site)
-        <input data-k="name" type="text" maxlength="80" placeholder="La Potimarron" autocomplete="off">
-      </label>
-      <label class="f">Description (visible sur le site)
-        <textarea data-k="description" rows="3" placeholder="Galette de sarrasin, …"></textarea>
-      </label>
-      <label class="f">Description en anglais (facultatif)
-        <textarea data-k="description_en" rows="2" placeholder="Si vide : le site anglais montre le texte français"></textarea>
-      </label>
-      <div class="f">
-        <span class="muted">Photo</span>
-        <div class="sp-photo">
-          <img data-sp-photo alt="" hidden onerror="this.dataset.ko = this.src; this.hidden = true">
-          <input type="file" accept="image/*" data-sp-file>
-          <button class="btn small danger" type="button" data-sp-nophoto hidden>Sans photo</button>
-        </div>
-      </div>
-      <div data-sp-restos></div>
-      <div class="row keep">
-        <label class="f">À partir du
-          <input data-k="from" type="date">
-        </label>
-        <label class="f">Jusqu'au (facultatif)
-          <input data-k="until" type="date">
-        </label>
-      </div>
-      <fieldset class="sp-replace" data-sp-replace hidden></fieldset>
-      <div data-sp-allergens></div>
-      <label class="check"><input type="checkbox" data-k="noAllergen"> Aucun des 14 allergènes (si rien n'est coché ci-dessus et que cette case est vide : « allergènes non renseignés »)</label>
-      <ul class="sp-errs" data-sp-errs role="alert" hidden></ul>
-      <div class="sp-actions">
-        <button class="btn primary" type="submit" data-sp-publish>Publier</button>
-        <button class="btn" type="button" data-sp-cancel hidden>Annuler</button>
-        <button class="btn danger" type="button" data-sp-remove hidden>Retirer de la carte</button>
-      </div>
-    </section>
-  </form>
-
-  <div class="preview-wrap">
-    <div class="sp-sticky">
-      <p class="help">Aperçu (comme sur le site)</p>
-      <div data-sp-preview></div>
-    </div>
-  </div>
-
-  <section class="card sp-wide">
-    <h2>Archives</h2>
-    <p class="muted">Spéciales terminées. « Remettre à la carte » reprend la même fiche (jamais de doublon), à partir de demain.</p>
-    <ul class="sp-archives" data-sp-archives></ul>
+  <section class="card">
+    <h2>Programmation</h2>
+    <div class="sp-multi" data-drop="multi"><span data-multi-icon></span> Plusieurs restaurants : déposer ici</div>
+    <div class="sp-queues" data-sp-queues></div>
   </section>
+
+  <dialog class="sp-dlg" data-sp-dlg></dialog>
 </main>
 
 <script type="module">
 import { addDays, parisToday, imageVersion } from "/assets/js/lib/dates.js";
 import {
-  DEFAULT_PRICES, ALL_SLUGS, priceOf, status, currentFor, upcomingFor, replacementCandidates,
-  applyPublish, validateSpecial, restaurantsOf, archiveGroups, newSpecialId, withdraw, syncPieces, nameConflict, reactivate,
+  DEFAULT_PRICES, ALL_SLUGS, priceOf, status, currentFor, upcomingFor, replacementCandidates, validateSpecial,
+  restaurantsOf, baseId, slugify, libraryItems, addToLibrary, editContent, scheduleConflicts, schedule, withdrawAt, changeDates,
 } from "/assets/js/lib/specials.js";
 
 const PATH = "src/_data/specialites.json";
 const TYPES = { salee: "Galette salée", sucree: "Crêpe sucrée", cocktail: "Cocktail" };
+const SHORT = { salee: "Salée", sucree: "Sucrée", cocktail: "Cocktail" };
+// Pictogramme « plusieurs restaurants » : trois maisons
+const MULTI_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2 12l4-3.5L10 12v7H2z"/><path d="M14 12l4-3.5 4 3.5v7h-8z"/><path d="M8 7.5 12 4l4 3.5V11"/></svg>`;
 const root = document.querySelector("[data-sp]");
-const form = root.querySelector("[data-sp-form]");
-const $ = (s) => root.querySelector(s);
-const field = (k) => form.querySelector(`[data-k="${k}"]`);
+const dlg = root.querySelector("[data-sp-dlg]");
+const $ = (s, el = root) => el.querySelector(s);
 
 let A;                    // window.TriAnnAdmin (socle)
 let list = [];            // specialites.json → specialites
-let editing = null;       // fiche modifiée (null = nouvelle)
-let photo = null;         // { base64, dataUrl } : nouvelle photo choisie
-let image = null;         // chemin de la photo actuelle (fiche modifiée ou remise à la carte)
-let choices = new Map();  // remplacement : id → coché ou non (choix du directeur)
-let loaded = false;
+let filter = "";          // bibliothèque : type affiché
+let selected = null;      // bibliothèque : carte touchée (affiche « Programmer »)
+let dialogState = null;   // fenêtre ouverte
 const localImages = new Map(); // mode essai : les photos ne sont pas enregistrées, on garde l'aperçu ici
 
 const today = () => parisToday();
@@ -165,276 +136,412 @@ const day = (iso, long) => new Date(iso + "T12:00:00Z").toLocaleDateString("fr-F
 const city = (slug) => A.restaurants.find((r) => r.slug === slug)?.city || slug;
 const cities = (slugs) => slugs.length === ALL_SLUGS.length ? "les 3 restaurants" : slugs.map(city).join(", ");
 const src = (path) => (path && localImages.get(path)) || path;
-const img = (path, alt = "") => path ? `<img src="${A.esc(src(path))}" alt="${A.esc(alt)}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'noimg'}))">` : `<span class="noimg"></span>`;
+const NOIMG = `onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'noimg'}))"`;
+const img = (path, alt = "") => path ? `<img src="${A.esc(src(path))}" alt="${A.esc(alt)}" loading="lazy" ${NOIMG}>` : `<span class="noimg"></span>`;
+const fail = (msg) => Object.assign(new Error(msg), { userMessage: msg });
+const same = (a, b) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+const CHANGED = "Cette spéciale vient d'être modifiée par quelqu'un d'autre : ferme, puis recommence.";
+// Fiches d'une même spéciale (morceaux de fiche coupée, fiches du même nom)
+const partsOf = (groupId) => {
+  const main = list.find((s) => s.id === groupId);
+  return main ? list.filter((s) => baseId(s.id) === groupId || slugify(s.name) === slugify(main.name)) : [];
+};
 
 // ---------- Lecture ----------
 async function refresh() {
-  try {
-    const data = await A.load(PATH);
-    list = data?.specialites || [];
-  } catch { list = []; }
-  renderBoard();
-  renderArchives();
-  if (!loaded) { loaded = true; startNew(); } else update();
+  try { list = (await A.load(PATH))?.specialites || []; } catch { list = []; }
+  render();
+}
+function render() { renderLibrary(); renderQueues(); }
+
+// ---------- Bibliothèque ----------
+function stateText(it) {
+  if (it.state === "carte") return `<small class="on">À la carte : ${A.esc(cities(it.now))}${it.later.length ? ` · programmée : ${A.esc(cities(it.later))}` : ""}</small>`;
+  if (it.state === "programmee") return `<small class="on">Programmée : ${A.esc(cities(it.later))}</small>`;
+  if (it.state === "bibliotheque") return `<small>Jamais programmée</small>`;
+  return `<small>Archivée</small>`;
+}
+function renderLibrary() {
+  const items = libraryItems(list, today()).filter((it) => !filter || it.special.type === filter);
+  $("[data-sp-lib]").innerHTML = items.map((it) => {
+    const s = it.special;
+    return `<li class="sp-item" data-item="${A.esc(it.id)}" aria-selected="${selected === it.id}">
+      <span class="handles">
+        <button type="button" class="sp-grip" data-drag="single" aria-label="Glisser « ${A.esc(s.name)} » dans la file d'un restaurant" title="Glisser dans la file d'un restaurant">⠿</button>
+        <button type="button" class="sp-grip" data-drag="multi" aria-label="Glisser « ${A.esc(s.name)} » vers plusieurs restaurants" title="Glisser sur « Plusieurs restaurants »">${MULTI_SVG}</button>
+      </span>
+      ${img(s.image, s.name)}
+      <b>${A.esc(s.name)}</b>
+      <small>${SHORT[s.type] || ""} · ${euro(priceOf(s))}</small>
+      ${stateText(it)}
+      <span class="acts"><button class="btn small" type="button" data-content="${A.esc(it.id)}">Modifier</button><button class="btn small primary" type="button" data-program="${A.esc(it.id)}">Programmer</button></span>
+    </li>`;
+  }).join("") || `<li class="sp-none">Aucune spéciale${filter ? " de ce type" : ""}.</li>`;
 }
 
-// ---------- Tableau « En ce moment / À venir » ----------
-function chip(s, later) {
-  const when = later ? `à partir du ${day(s.from)}` : s.until ? `jusqu'au ${day(s.until)}` : "en cours";
-  return `<button type="button" class="sp-chip${later ? " later" : ""}" data-edit="${A.esc(s.id)}"${editing?.id === s.id ? ' aria-current="true"' : ""}>${img(s.image)}<span>${A.esc(s.name)}</span><small>${A.esc(when)}</small></button>`;
+// ---------- Files des restaurants ----------
+function entry(s, slug, later) {
+  const when = later ? `à partir du ${day(s.from, true)}${s.until ? ` · jusqu'au ${day(s.until, true)}` : ""}` : s.until ? `jusqu'au ${day(s.until, true)}` : "";
+  const others = restaurantsOf(s).filter((r) => r !== slug);
+  const shared = others.length ? `${when ? " · " : ""}aussi à ${A.esc(cities(others))}` : "";
+  return `<div class="sp-entry${later ? " later" : ""}"><b>${A.esc(s.name)}</b>${when || shared ? `<small>${when}${shared}</small>` : ""}
+    <span class="acts"><button class="btn small" type="button" data-dates="${A.esc(s.id)}">Changer la date</button><button class="btn small danger" type="button" data-remove="${A.esc(s.id)}" data-slug="${slug}">Retirer</button></span></div>`;
 }
-function renderBoard() {
+function renderQueues() {
   const t = today();
-  $("[data-sp-board]").innerHTML = A.restaurants.map((r) => `
-    <div class="sp-resto"><h3>${A.esc(r.city)}</h3>
-      ${Object.entries(TYPES).map(([type, label]) => {
-        const now = currentFor(list, r.slug, t).filter((s) => s.type === type);
-        const next = upcomingFor(list, r.slug, t).filter((s) => s.type === type).sort((a, b) => a.from.localeCompare(b.from));
-        return `<div class="sp-cell"><b>${label}</b>${now.map((s) => chip(s, false)).join("") || `<p class="sp-none">Aucune en ce moment</p>`}${next.map((s) => chip(s, true)).join("")}</div>`;
+  $("[data-sp-queues]").innerHTML = A.restaurants.map((r) => {
+    const now = currentFor(list, r.slug, t);
+    const next = upcomingFor(list, r.slug, t).sort((a, b) => a.from.localeCompare(b.from) || a.name.localeCompare(b.name, "fr"));
+    return `<div class="sp-queue" data-drop="${A.esc(r.slug)}"><h3>${A.esc(r.city)}</h3>
+      <h4>En ce moment</h4>
+      ${Object.entries(SHORT).map(([type, label]) => {
+        const here = now.filter((s) => s.type === type);
+        return `<div class="sp-row"><span>${label}</span><div>${here.map((s) => entry(s, r.slug, false)).join("") || "—"}</div></div>`;
       }).join("")}
-    </div>`).join("");
+      <hr class="sp-sep"><h4>À venir</h4>
+      ${next.map((s) => entry(s, r.slug, true)).join("") || `<p class="sp-none">Rien de programmé.</p>`}
+      <div class="sp-drop">Déposer ici</div>
+    </div>`;
+  }).join("");
 }
 
-// ---------- Archives (une entrée par plat, même coupé entre restaurants) ----------
-function renderArchives() {
-  const groups = archiveGroups(list, today());
-  $("[data-sp-archives]").innerHTML = groups.map((g) => `
-    <li>${img(g.special.image, g.special.name)}
-      <b>${A.esc(g.special.name)}</b>
-      <small>${A.esc(TYPES[g.special.type] || "")} · ${A.esc(cities(g.restaurants))} · jusqu'au ${day(g.until)}${g.stillServed.length ? ` · encore servie à ${A.esc(cities(g.stillServed))}` : ""}</small>
-      <button class="btn small" type="button" data-again="${A.esc(g.id)}">Remettre à la carte</button>
-    </li>`).join("") || `<li class="sp-none">Aucune archive.</li>`;
+// ---------- Glisser-déposer (souris et doigt : événements pointer, pas le drag HTML5) ----------
+let drag = null;
+const dropTarget = (x, y) => document.elementFromPoint(x, y)?.closest?.("[data-drop]") || null;
+function endDrag() {
+  if (!drag) return;
+  drag.ghost.remove();
+  drag.over?.classList.remove("sp-over");
+  cancelAnimationFrame(drag.raf);
+  document.body.classList.remove("sp-dragging");
+  drag = null;
 }
-
-// ---------- Formulaire ----------
-function fill(s, mode) {
-  for (const k of ["type", "name", "description", "description_en", "from", "until"]) field(k).value = s[k] || "";
-  field("price").value = typeof s.price === "number" ? String(s.price).replace(".", ",") : "";
-  image = s.image || null;
-  photo = null;
-  form.querySelector("[data-sp-file]").value = "";
-  $("[data-sp-restos]").innerHTML = A.restaurantPicker("sp-resto", s.etablissements || [], "Restaurants");
-  $("[data-sp-allergens]").innerHTML = A.allergenPicker("sp-allergen", s.allergens || [], "Allergènes");
-  field("noAllergen").checked = Array.isArray(s.allergens) && !s.allergens.length;
-  choices = new Map();
-  $("[data-sp-errs]").hidden = true;
-  $("[data-sp-title]").textContent = mode === "edit" ? `Modifier : ${s.name}` : mode === "again" ? `Remettre à la carte : ${s.name}` : "Nouvelle spéciale";
-  const st = mode === "edit" ? status(s, today()) : null;
-  $("[data-sp-mode]").hidden = mode !== "edit";
-  $("[data-sp-mode]").textContent = st === "en-cours" ? `Sur le site en ce moment · ${cities(restaurantsOf(s))}` : st === "a-venir" ? `Programmée à partir du ${day(s.from, true)}` : st === "archive" ? "Terminée (archives)" : "";
-  $("[data-sp-cancel]").hidden = mode === "new";
-  $("[data-sp-remove]").hidden = mode !== "edit" || st === "archive";
-  update();
+// Pendant le glissement : défilement près des bords (files empilées sur téléphone) et file survolée en surbrillance
+function dragLoop(now = performance.now()) {
+  if (!drag) return;
+  const dt = Math.min(100, now - (drag.t || now)); // vitesse en px/s, quelle que soit la fréquence d'images
+  drag.t = now;
+  if (drag.moved) {
+    const edge = 80, y = drag.y, speed = (d) => Math.round((Math.min(edge, d) / edge) * 1400 * dt / 1000);
+    if (y > innerHeight - edge) scrollBy(0, speed(y - innerHeight + edge));
+    else if (y < edge) scrollBy(0, -speed(edge - y));
+    const t = dropTarget(drag.x, drag.y);
+    if (t !== drag.over) { drag.over?.classList.remove("sp-over"); t?.classList.add("sp-over"); drag.over = t; }
+  }
+  drag.raf = requestAnimationFrame(dragLoop);
 }
-function startNew() {
-  editing = null;
-  fill({ type: "salee", etablissements: [], from: addDays(today(), 1), allergens: null }, "new");
-  renderBoard();
-}
-function startEdit(id) {
+root.addEventListener("pointerdown", (e) => {
+  const h = e.target.closest("[data-drag]");
+  if (!h || (e.pointerType === "mouse" && e.button !== 0)) return;
+  e.preventDefault();
+  const id = h.closest("[data-item]").dataset.item;
   const s = list.find((x) => x.id === id);
-  if (!s) return;
-  editing = s;
-  fill(s, "edit");
-  renderBoard();
-  form.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-function startAgain(id) {
-  const g = archiveGroups(list, today()).find((x) => x.id === id);
-  if (!g) return;
-  editing = null;
-  const { id: _id, replacedBy, untilBefore, archived, ...rest } = g.special;
-  fill({ ...rest, etablissements: g.restaurants, from: addDays(today(), 1), until: null }, "again");
-  renderBoard();
-  form.scrollIntoView({ behavior: "smooth", block: "start" });
-}
+  const multi = h.dataset.drag === "multi";
+  const ghost = Object.assign(document.createElement("div"), { className: "sp-ghost", textContent: (multi ? "Plusieurs restaurants : " : "") + (s?.name || "") });
+  ghost.hidden = true;
+  document.body.append(ghost);
+  drag = { id, multi, ghost, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false, over: null };
+  try { h.setPointerCapture(e.pointerId); } catch { /* pointeur simulé */ }
+  drag.raf = requestAnimationFrame(dragLoop);
+});
+addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 6) { drag.moved = true; drag.ghost.hidden = false; document.body.classList.add("sp-dragging"); }
+  drag.ghost.style.left = e.clientX + "px"; drag.ghost.style.top = e.clientY + "px";
+});
+addEventListener("pointerup", (e) => {
+  if (!drag) return;
+  const { id, multi, moved } = drag;
+  const t = moved ? dropTarget(e.clientX, e.clientY) : null;
+  endDrag();
+  if (!moved) return openSchedule(id, null); // simple appui sur une poignée : fenêtre avec les restaurants à cocher
+  if (!t) return;
+  const slug = t.dataset.drop;
+  if (slug === "multi") openSchedule(id, null);
+  else if (multi) openSchedule(id, null, [slug]); // pictogramme lâché sur une file : restaurants à cocher, celui-ci déjà coché
+  else openSchedule(id, slug);
+});
+addEventListener("pointercancel", endDrag);
 
-// Fiche telle que saisie (id provisoire pour une nouvelle : recalculé sur l'état frais à la publication)
-function readForm() {
-  const raw = field("price").value.trim().replace(",", ".").replace(/\s|€/g, "");
-  const price = raw === "" ? null : Number(raw);
-  const picked = A.pickedRestaurants(form, "sp-resto");
-  const allergens = A.pickedAllergens(form, "sp-allergen");
-  const s = {
-    ...(editing || {}),
-    id: editing?.id || "nouvelle",
-    type: field("type").value,
-    name: field("name").value.trim(),
-    description: field("description").value.trim(),
-    description_en: field("description_en").value.trim(),
-    price: raw === "" ? null : Number.isFinite(price) ? Math.round(price * 100) / 100 : raw,
-    image: image,
-    allergens: allergens.length ? allergens : field("noAllergen").checked ? [] : null,
-    etablissements: picked.length === ALL_SLUGS.length ? ["tous"] : picked,
-    from: field("from").value || null,
-    until: field("until").value || null,
-  };
-  if (editing && JSON.stringify(s.allergens) !== JSON.stringify(editing.allergens)) delete s.allergensInferred;
-  return s;
+// ---------- Fenêtres ----------
+function openDialog(state, html) {
+  dialogState = state;
+  dlg.innerHTML = html;
+  if (!dlg.open) dlg.showModal();
 }
-
-function update() {
-  const s = readForm();
-  field("price").placeholder = `Défaut ${euro(DEFAULT_PRICES[s.type])}`;
-  renderReplace(s);
-  renderPreview(s);
-  const pv = $("[data-sp-photo]");
-  if (photo) pv.src = photo.dataUrl; else if (image) pv.src = new URL(src(image), location.href).href;
-  pv.hidden = !(photo || image) || pv.dataset.ko === pv.src; // photo introuvable (ex. essai rechargé) : pas d'icône cassée
-  $("[data-sp-nophoto]").hidden = !(photo || image);
-}
-
-function renderReplace(s) {
-  const box = $("[data-sp-replace]");
-  const t = today();
-  const already = editing ? list.filter((x) => x.replacedBy === editing.id && x.until && x.until >= addDays(t, -1)) : [];
-  const cands = s.from ? replacementCandidates(list, s, t).filter((x) => x.replacedBy !== s.id) : [];
-  if (!cands.length && !already.length) { box.hidden = true; box.innerHTML = ""; return; }
-  box.hidden = false;
-  // À la création : cochées par défaut (la nouvelle prend leur place). En modification : décochées.
-  const def = !editing;
-  const followNote = editing && editing.from !== s.from && already.length
-    ? ` ${already.length > 1 ? "Leur" : "Son"} dernier jour suivra la nouvelle date : ${s.from ? day(addDays(s.from, -1), true) : "?"}.` : "";
-  box.innerHTML = `<legend>Remplace</legend>
-    ${cands.map((c) => {
-      const on = choices.has(c.id) ? choices.get(c.id) : def;
-      const common = restaurantsOf(c).filter((r) => restaurantsOf(s).includes(r));
-      const keep = restaurantsOf(c).filter((r) => !common.includes(r));
-      return `<label><input type="checkbox" data-replace="${A.esc(c.id)}" ${on ? "checked" : ""}>
-        <span><b>${A.esc(c.name)}</b> à ${A.esc(cities(common))}
-        <small><br>${s.from ? `dernier jour : ${day(addDays(s.from, -1), true)}` : ""}${keep.length ? ` · reste servie à ${A.esc(cities(keep))}` : ""}</small></span></label>`;
-    }).join("")}
-    ${cands.length ? `<small>Décocher pour garder les deux en même temps.</small>` : ""}
-    ${already.length ? `<small>Déjà remplacée${already.length > 1 ? "s" : ""} par celle-ci : ${already.map((x) => `${A.esc(x.name)} (${A.esc(cities(restaurantsOf(x)))})`).join(", ")}.${followNote}</small>` : ""}`;
-}
-
-function renderPreview(s) {
-  const pic = photo ? photo.dataUrl : src(s.image);
-  const price = priceOf({ ...s, price: typeof s.price === "number" ? s.price : null });
-  const restos = restaurantsOf(s);
-  $("[data-sp-preview]").innerHTML = `<article class="sp-card">
-    ${pic ? `<img src="${A.esc(pic)}" alt="">` : `<span class="noimg"></span>`}
-    <div class="body">
-      <span class="tag">${A.esc({ salee: "Galette salée", sucree: "Crêpe sucrée", cocktail: "Cocktail" }[s.type] || "")}</span>
-      <h3>${A.esc(s.name || "Nom de la spéciale")}</h3>
-      <p>${A.esc(s.description || "Description…")}</p>
-      ${price ? `<p class="price">${euro(price)}</p>` : ""}
-      <p class="where">${restos.length ? A.esc(cities(restos)) : "Aucun restaurant choisi"} · ${s.from ? `à partir du ${day(s.from, true)}` : "date de début ?"}${s.until ? ` · jusqu'au ${day(s.until, true)}` : ""}</p>
-    </div>
-  </article>`;
-}
-
-function showErrors(errors) {
-  const ul = $("[data-sp-errs]");
-  ul.innerHTML = errors.map((e) => `<li>${A.esc(e)}</li>`).join("");
+function closeDialog() { dialogState = null; if (dlg.open) dlg.close(); }
+dlg.addEventListener("close", () => { dialogState = null; });
+function showErrors(errors, extra = "") {
+  const ul = $("[data-errs]", dlg);
+  ul.innerHTML = errors.map((e) => `<li>${A.esc(e)}</li>`).join("") + extra;
   ul.hidden = !errors.length;
   if (errors.length) ul.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
+function previewCard(s, where = "") {
+  const pic = s._photo ? s._photo.dataUrl : src(s.image);
+  const price = priceOf({ ...s, price: typeof s.price === "number" ? s.price : null });
+  return `<article class="sp-card">
+    ${pic ? `<img src="${A.esc(pic)}" alt="" ${NOIMG}>` : `<span class="noimg"></span>`}
+    <div class="body"><span class="tag">${A.esc(TYPES[s.type] || "")}</span>
+      <h3>${A.esc(s.name || "Nom de la spéciale")}</h3>
+      <p>${A.esc(s.description || "Description…")}</p>
+      ${price ? `<p class="price">${euro(price)}</p>` : ""}
+      ${where ? `<p class="where">${where}</p>` : ""}
+    </div></article>`;
+}
+const notContent = (errors) => errors.filter((e) => !/nom|description|type|prix/i.test(e));
 
-// ---------- Publier ----------
-// La fiche modifiée doit être restée telle qu'on l'a ouverte (sinon on écraserait la publication d'un autre directeur)
-const same = (a, b) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
-const changedElsewhere = () => Object.assign(new Error("fiche modifiée entre-temps"), {
-  userMessage: "Cette spéciale vient d'être modifiée par quelqu'un d'autre : recharger la page, puis refaire la modification.",
-});
-async function publishForm(button) {
-  const s = readForm();
-  let errors = validateSpecial(s, ALL_SLUGS);
-  if (typeof s.price === "string" || (typeof s.price === "number" && !(s.price > 0)))
+// ----- Contenu (bibliothèque) : nouvelle spéciale ou « Modifier » -----
+function openContent(groupId) {
+  const main = groupId ? list.find((s) => s.id === groupId) : null;
+  const s = main || { type: "salee", name: "", description: "", description_en: "", price: null, image: null, allergens: null };
+  openDialog({ kind: "content", groupId, main, photo: null, image: s.image || null }, `<form data-form="content" novalidate>
+    <h2>${main ? `Modifier : ${A.esc(main.name)}` : "Nouvelle spéciale"}</h2>
+    <p class="muted">${main ? "Le contenu change partout où elle est à la carte ou programmée. Dates et restaurants : dans les files." : "Elle va dans la bibliothèque, sans date : elle n'apparaît sur le site qu'une fois programmée."}</p>
+    <div class="sp-two"><div class="sp-col">
+      <div class="row"><label class="f">Type
+        <select data-k="type">${Object.entries(TYPES).map(([k, v]) => `<option value="${k}" ${s.type === k ? "selected" : ""}>${v}</option>`).join("")}</select></label>
+      <label class="f">Prix (€)<input data-k="price" type="text" inputmode="decimal" autocomplete="off" value="${typeof s.price === "number" ? String(s.price).replace(".", ",") : ""}"></label></div>
+      <label class="f">Nom (visible sur le site)<input data-k="name" type="text" maxlength="80" autocomplete="off" value="${A.esc(s.name)}" placeholder="La Potimarron"></label>
+      <label class="f">Description (visible sur le site)<textarea data-k="description" rows="3">${A.esc(s.description)}</textarea></label>
+      <label class="f">Description en anglais (facultatif)<textarea data-k="description_en" rows="2" placeholder="Si vide : le site anglais montre le texte français">${A.esc(s.description_en || "")}</textarea></label>
+      <div class="f"><span class="muted">Photo</span><div class="sp-photo">
+        <input type="file" accept="image/*" data-file>
+        <button class="btn small danger" type="button" data-nophoto hidden>Sans photo</button></div></div>
+      ${A.allergenPicker("sp-allergen", s.allergens || [], "Allergènes")}
+      <label class="check"><input type="checkbox" data-k="noAllergen" ${Array.isArray(s.allergens) && !s.allergens.length ? "checked" : ""}> Aucun des 14 allergènes (rien de coché et case vide : « allergènes non renseignés »)</label>
+    </div><div data-preview></div></div>
+    <ul class="sp-errs" data-errs role="alert" hidden></ul>
+    <div class="sp-actions"><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="submit" data-submit>${main ? "Publier" : "Ajouter à la bibliothèque"}</button></div>
+  </form>`);
+  updateContent();
+}
+function readContent() {
+  const f = $("[data-form=content]", dlg), k = (n) => $(`[data-k="${n}"]`, f);
+  const raw = k("price").value.trim().replace(",", ".").replace(/\s|€/g, "");
+  const price = raw === "" ? null : Number.isFinite(Number(raw)) ? Math.round(Number(raw) * 100) / 100 : raw;
+  const allergens = A.pickedAllergens(f, "sp-allergen");
+  return {
+    type: k("type").value, name: k("name").value.trim(), description: k("description").value.trim(), description_en: k("description_en").value.trim(),
+    price, image: dialogState.image, allergens: allergens.length ? allergens : k("noAllergen").checked ? [] : null,
+  };
+}
+function updateContent() {
+  const c = readContent();
+  $("[data-k=price]", dlg).placeholder = `Défaut ${euro(DEFAULT_PRICES[c.type])}`;
+  $("[data-nophoto]", dlg).hidden = !(dialogState.photo || dialogState.image);
+  $("[data-preview]", dlg).innerHTML = previewCard({ ...c, _photo: dialogState.photo });
+}
+async function submitContent(button) {
+  const st = dialogState, c = readContent(), t = today();
+  // Contenu seul (une fiche de bibliothèque n'a ni date ni restaurant)
+  let errors = validateSpecial({ ...c, etablissements: [], from: null, until: null });
+  if (typeof c.price === "string" || (typeof c.price === "number" && !(c.price > 0)))
     errors = errors.filter((e) => !e.startsWith("Le prix")).concat("Le prix doit être un nombre positif (ex. 15,90), ou vide pour le prix par défaut.");
-  if (!editing && s.until && s.until < today()) errors.push("La date de fin est déjà passée.");
-  // Une spéciale n'existe qu'une fois : même nom qu'une spéciale à la carte ou programmée = refus
-  const clash = !editing && nameConflict(list, s, today());
-  if (clash?.live) errors.push(`« ${s.name} » est déjà à la carte ou programmée : modifie-la plutôt que d'en créer une deuxième.`);
+  const mine = st.main ? partsOf(st.groupId) : [];
+  if (c.name && list.some((s) => !mine.includes(s) && slugify(s.name) === slugify(c.name)))
+    errors.push(`« ${c.name} » existe déjà dans la bibliothèque : une spéciale n'existe qu'une fois.`);
   showErrors([...new Set(errors)]);
   if (errors.length) return;
-  const replaced = [...form.querySelectorAll("[data-replace]:checked")].map((i) => i.dataset.replace);
-  const isNew = !editing;
-  const editing0 = editing;
-  const pic = photo;
-  let final = null;
-  const out = await A.publish(`Spéciale : ${s.name} (${cities(restaurantsOf(s))})`, async (read) => {
+  const pic = st.photo;
+  let image = null;
+  const out = await A.publish(`Spéciale : ${c.name} (${st.main ? "contenu" : "bibliothèque"})`, async (read) => {
     const data = (await read(PATH)) || { specialites: [] };
     const fresh = data.specialites || [];
-    const draft = { ...s };
-    let base = fresh;
-    if (isNew) {
-      // Même nom qu'une spéciale archivée : on la remet à la carte (même fiche), jamais de doublon
-      const clash = nameConflict(fresh, s, today());
-      if (clash?.live) throw Object.assign(new Error("doublon"), { userMessage: `« ${s.name} » vient d'être mise à la carte par quelqu'un d'autre : recharge la page.` });
-      if (clash) {
-        const r = reactivate(fresh, clash.groupId);
-        base = r.list;
-        draft.id = clash.groupId;
-        draft.archived = r.archived;
-        delete draft.replacedBy; delete draft.untilBefore;
-      } else draft.id = newSpecialId(fresh, s.name, s.from);
-    } else if (!same(fresh.find((x) => x.id === draft.id), editing0)) throw changedElsewhere();
     const files = [];
-    if (pic) {
-      // Nom tiré du contenu de la photo : toute nouvelle photo a un nouveau nom, jamais l'ancienne restée en cache
-      const file = `${draft.id}-${imageVersion(pic.base64)}.jpg`;
-      draft.image = `/assets/img/speciales/${file}`;
+    const photoFor = (id) => {
+      const file = `${id}-${imageVersion(pic.base64)}.jpg`;
       files.push({ path: `src/assets/img/speciales/${file}`, base64: pic.base64 });
+      return (image = `/assets/img/speciales/${file}`);
+    };
+    let r;
+    if (st.main) {
+      if (!same(fresh.find((s) => s.id === st.groupId), st.main)) throw fail(CHANGED);
+      r = editContent(fresh, st.groupId, pic ? { ...c, image: photoFor(st.groupId) } : c, t);
+    } else {
+      r = addToLibrary(fresh, c, t);
+      if (!r.error && pic) { const path = photoFor(r.id); r.list = r.list.map((s) => s.id === r.id ? { ...s, image: path } : s); }
     }
-    final = draft;
-    const next = applyPublish(base, draft, replaced.filter((id) => base.some((x) => x.id === id)));
-    return [{ path: PATH, json: { ...data, specialites: syncPieces(next, draft.id) } }, ...files];
+    if (r.error) throw fail(r.error);
+    return [{ path: PATH, json: { ...data, specialites: r.list } }, ...files];
   }, { button });
   if (!out) return;
-  if (pic && final) localImages.set(final.image, pic.dataUrl);
-  editing = null;
-  loaded = false; // repart sur une fiche neuve
+  if (pic && image) localImages.set(image, pic.dataUrl);
+  closeDialog();
   await refresh();
 }
 
-async function removeCurrent(button) {
-  const s = editing;
-  if (!s) return;
-  const where = cities(restaurantsOf(s));
-  if (!confirm(`Retirer « ${s.name} » de la carte (${where}) dès aujourd'hui ? Elle passera dans les archives.`)) return;
-  const out = await A.publish(`Spéciale retirée : ${s.name} (${where})`, async (read) => {
+// ----- Programmer : slug = dépôt dans une file (restaurant fixé) ; sinon restaurants à cocher (preset = déjà cochés) -----
+function openSchedule(groupId, slug, preset = []) {
+  const main = list.find((s) => s.id === groupId);
+  if (!main) return;
+  selected = null;
+  const fixed = slug ? [slug] : null;
+  openDialog({ kind: "schedule", groupId, fixed, choices: new Map() }, `<form data-form="schedule" novalidate>
+    <h2>Programmer : ${A.esc(main.name)}</h2>
+    <div class="sp-two"><div class="sp-col">
+      ${fixed ? `<p class="sp-where">Restaurant : <b>${A.esc(city(slug))}</b></p>` : A.restaurantPicker("sp-sched", preset, "Restaurants")}
+      <div class="row"><label class="f">À partir du<input data-k="from" type="date" value="${addDays(today(), 1)}"></label>
+      <label class="f">Jusqu'au (facultatif)<input data-k="until" type="date"></label></div>
+      <fieldset class="sp-replace" data-replace-box hidden></fieldset>
+    </div><div data-preview></div></div>
+    <ul class="sp-errs" data-errs role="alert" hidden></ul>
+    <div class="sp-actions"><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="submit" data-submit>Publier</button></div>
+  </form>`);
+  updateSchedule();
+}
+function readSchedule() {
+  const f = $("[data-form=schedule]", dlg);
+  const restos = dialogState.fixed || A.pickedRestaurants(f, "sp-sched");
+  return { etablissements: restos.length === ALL_SLUGS.length ? ["tous"] : restos, from: $("[data-k=from]", f).value || null, until: $("[data-k=until]", f).value || null };
+}
+function updateSchedule() {
+  const st = dialogState, sched = readSchedule(), main = list.find((s) => s.id === st.groupId);
+  const mine = partsOf(st.groupId).map((s) => s.id);
+  const cands = sched.from ? replacementCandidates(list, { ...main, id: "__brouillon", ...sched }, today()).filter((c) => !mine.includes(c.id)) : [];
+  const box = $("[data-replace-box]", dlg);
+  box.hidden = !cands.length;
+  box.innerHTML = cands.length ? `<legend>Remplace</legend>${cands.map((c) => {
+    const on = st.choices.has(c.id) ? st.choices.get(c.id) : true; // cochées par défaut
+    const common = restaurantsOf(c).filter((r) => restaurantsOf(sched).includes(r));
+    const keep = restaurantsOf(c).filter((r) => !common.includes(r));
+    const last = addDays(sched.from, -1);
+    return `<label><input type="checkbox" data-replace="${A.esc(c.id)}" ${on ? "checked" : ""}><span><b>${A.esc(c.name)}</b> à ${A.esc(cities(common))}
+      <small><br>${c.until && c.until <= last ? `finit déjà le ${day(c.until, true)}` : `dernier jour : ${day(last, true)}`}${keep.length ? ` · reste servie à ${A.esc(cities(keep))}` : ""}</small></span></label>`;
+  }).join("")}<small>Décocher pour garder les deux en même temps.</small>` : "";
+  const r = restaurantsOf(sched);
+  $("[data-preview]", dlg).innerHTML = previewCard(main, `${r.length ? A.esc(cities(r)) : "Aucun restaurant choisi"} · ${sched.from ? `à partir du ${day(sched.from, true)}` : "date de début ?"}${sched.until ? ` · jusqu'au ${day(sched.until, true)}` : ""}`);
+}
+async function submitSchedule(button) {
+  const st = dialogState, sched = readSchedule(), t = today();
+  const main = list.find((s) => s.id === st.groupId);
+  const errors = notContent(validateSpecial({ ...main, ...sched }));
+  if (sched.from && sched.from < t) errors.push("La date de début est déjà passée : choisis aujourd'hui ou plus tard.");
+  if (sched.until && sched.until < t) errors.push("La date de fin est déjà passée.");
+  const taken = scheduleConflicts(list, st.groupId, restaurantsOf(sched), t);
+  let extra = "";
+  if (taken.length) {
+    errors.push(`« ${main.name} » est déjà à la carte ou programmée à ${cities(taken)} : une spéciale n'existe qu'une fois par restaurant.`);
+    const part = partsOf(st.groupId).find((s) => ["en-cours", "a-venir"].includes(status(s, t)) && restaurantsOf(s).some((x) => taken.includes(x)));
+    if (part) extra = `<li><button class="btn small" type="button" data-dates="${A.esc(part.id)}">Changer plutôt sa date</button></li>`;
+  }
+  showErrors([...new Set(errors)], extra);
+  if (errors.length) return;
+  const replaced = [...dlg.querySelectorAll("[data-replace]:checked")].map((i) => i.dataset.replace);
+  const out = await A.publish(`Spéciale : ${main.name} (${cities(restaurantsOf(sched))}, à partir du ${day(sched.from, true)})`, async (read) => {
     const data = (await read(PATH)) || { specialites: [] };
-    const fresh = data.specialites || [];
-    if (!same(fresh.find((x) => x.id === s.id), s)) throw changedElsewhere();
-    return [{ path: PATH, json: { ...data, specialites: withdraw(fresh, s.id, today()) } }];
+    const r = schedule(data.specialites || [], st.groupId, sched, replaced, t);
+    if (r.error) throw fail(r.error.replace(/moussy-le-neuf|lagny-le-sec|saint-maximin/g, city));
+    return [{ path: PATH, json: { ...data, specialites: r.list } }];
   }, { button });
   if (!out) return;
-  editing = null;
-  loaded = false;
+  closeDialog();
   await refresh();
+}
+
+// ----- Changer la date d'une fiche à la carte ou programmée -----
+function openDates(id) {
+  const s = list.find((x) => x.id === id);
+  if (!s) return;
+  const started = status(s, today()) === "en-cours";
+  const restos = restaurantsOf(s);
+  openDialog({ kind: "dates", id, original: s }, `<form data-form="dates" novalidate>
+    <h2>Changer la date : ${A.esc(s.name)}</h2>
+    <p class="sp-where">Restaurant${restos.length > 1 ? "s" : ""} : <b>${A.esc(cities(restos))}</b>${restos.length > 1 ? " (la date vaut pour chacun)" : ""}</p>
+    <div class="row"><label class="f">À partir du<input data-k="from" type="date" value="${s.from || ""}" ${started ? "readonly" : ""}></label>
+    <label class="f">Jusqu'au (facultatif)<input data-k="until" type="date" value="${s.until || ""}"></label></div>
+    <p class="muted">${started ? "Déjà sur le site : seule la date de fin se change." : "Les spéciales qu'elle remplace s'arrêteront la veille du nouveau début."}</p>
+    <ul class="sp-errs" data-errs role="alert" hidden></ul>
+    <div class="sp-actions"><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="submit" data-submit>Publier</button></div>
+  </form>`);
+}
+async function submitDates(button) {
+  const st = dialogState, t = today(), f = $("[data-form=dates]", dlg);
+  const from = $("[data-k=from]", f).value || null, until = $("[data-k=until]", f).value || null;
+  const s = st.original;
+  const errors = notContent(validateSpecial({ ...s, from, until }));
+  if (until && until < t) errors.push("La date de fin est déjà passée : pour l'arrêter, utilise « Retirer ».");
+  if (from !== s.from && from && from < t) errors.push("La date de début est déjà passée : choisis aujourd'hui ou plus tard.");
+  if (from === s.from && (until || null) === (s.until || null)) errors.push("Les dates n'ont pas changé.");
+  showErrors(errors);
+  if (errors.length) return;
+  const out = await A.publish(`Spéciale : ${s.name}, nouvelles dates (${cities(restaurantsOf(s))})`, async (read) => {
+    const data = (await read(PATH)) || { specialites: [] };
+    const fresh = data.specialites || [];
+    if (!same(fresh.find((x) => x.id === s.id), s)) throw fail(CHANGED);
+    return [{ path: PATH, json: { ...data, specialites: changeDates(fresh, s.id, from, until) } }];
+  }, { button });
+  if (!out) return;
+  closeDialog();
+  await refresh();
+}
+
+// ----- Retirer d'une file (seulement dans ce restaurant) -----
+async function removeAt(id, slug, button) {
+  const s = list.find((x) => x.id === id);
+  if (!s) return;
+  const notYet = status(s, today()) === "a-venir";
+  if (!confirm(`Retirer « ${s.name} » à ${city(slug)} ? ${notYet ? "Elle n'y paraîtra pas." : "Elle quitte la carte dès aujourd'hui et passe dans les archives."}`)) return;
+  const out = await A.publish(`Spéciale retirée : ${s.name} (${city(slug)})`, async (read) => {
+    const data = (await read(PATH)) || { specialites: [] };
+    const fresh = data.specialites || [];
+    if (!same(fresh.find((x) => x.id === s.id), s)) throw fail(CHANGED);
+    return [{ path: PATH, json: { ...data, specialites: withdrawAt(fresh, s.id, slug, today()) } }];
+  }, { button });
+  if (out) await refresh();
 }
 
 // ---------- Événements ----------
 function wire() {
-  form.addEventListener("input", () => setTimeout(update));
-  form.addEventListener("change", (e) => {
-    if (e.target.matches("[data-replace]")) { choices.set(e.target.dataset.replace, e.target.checked); return; }
-    if (e.target.matches("[name='sp-allergen']") && e.target.checked) field("noAllergen").checked = false;
-    if (e.target.matches("[data-k='noAllergen']") && e.target.checked) form.querySelectorAll("[name='sp-allergen']").forEach((i) => (i.checked = false));
-    setTimeout(update); // après le socle (case « Les 3 »)
-  });
-  form.querySelector("[data-sp-file]").addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    try {
-      photo = await A.compressImage(file);
-      update();
-    } catch (err) {
-      e.target.value = "";
-      A.toast(err.userMessage || "Photo illisible.", "ko");
-    }
-  });
-  $("[data-sp-nophoto]").addEventListener("click", () => { photo = null; image = null; form.querySelector("[data-sp-file]").value = ""; update(); });
-  form.addEventListener("submit", (e) => { e.preventDefault(); publishForm($("[data-sp-publish]")); });
-  $("[data-sp-cancel]").addEventListener("click", startNew);
-  $("[data-sp-new]").addEventListener("click", () => { startNew(); field("name").focus(); });
-  $("[data-sp-remove]").addEventListener("click", (e) => removeCurrent(e.currentTarget));
+  root.querySelector("[data-multi-icon]").innerHTML = MULTI_SVG;
   root.addEventListener("click", (e) => {
-    const ed = e.target.closest("[data-edit]");
-    if (ed) startEdit(ed.dataset.edit);
-    const again = e.target.closest("[data-again]");
-    if (again) startAgain(again.dataset.again);
+    if (dlg.contains(e.target)) return; // la fenêtre a ses propres écouteurs
+    const b = e.target.closest("button");
+    if (b?.matches("[data-filter]")) {
+      filter = b.dataset.filter;
+      root.querySelectorAll("[data-filter]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      return renderLibrary();
+    }
+    if (b?.matches("[data-sp-new]")) return openContent(null);
+    if (b?.matches("[data-content]")) return openContent(b.dataset.content);
+    if (b?.matches("[data-program]")) return openSchedule(b.dataset.program, null);
+    if (b?.matches("[data-dates]")) return openDates(b.dataset.dates);
+    if (b?.matches("[data-remove]")) return removeAt(b.dataset.remove, b.dataset.slug, b);
+    if (b) return;
+    // toucher une carte de la bibliothèque : la sélectionner (affiche « Programmer »)
+    const card = e.target.closest("[data-item]");
+    if (card) { selected = selected === card.dataset.item ? null : card.dataset.item; renderLibrary(); }
+  });
+  const refreshDialog = () => setTimeout(() => {
+    if (dialogState?.kind === "content") updateContent();
+    if (dialogState?.kind === "schedule") updateSchedule();
+  }); // après le socle (case « Les 3 »)
+  dlg.addEventListener("input", refreshDialog);
+  dlg.addEventListener("change", async (e) => {
+    const st = dialogState;
+    if (!st) return;
+    if (e.target.matches("[data-replace]")) { st.choices.set(e.target.dataset.replace, e.target.checked); return; }
+    if (e.target.matches("[data-file]")) {
+      const file = e.target.files[0];
+      if (file) try { st.photo = await A.compressImage(file); } catch (err) { e.target.value = ""; A.toast(err.userMessage || "Photo illisible.", "ko"); }
+    }
+    if (e.target.matches("[name='sp-allergen']") && e.target.checked) $("[data-k=noAllergen]", dlg).checked = false;
+    if (e.target.matches("[data-k='noAllergen']") && e.target.checked) dlg.querySelectorAll("[name='sp-allergen']").forEach((i) => (i.checked = false));
+    refreshDialog();
+  });
+  dlg.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (b?.matches("[data-nophoto]")) { dialogState.photo = null; dialogState.image = null; $("[data-file]", dlg).value = ""; updateContent(); }
+    if (b?.matches("[data-close]")) closeDialog();
+    if (b?.matches("[data-dates]")) openDates(b.dataset.dates);
+  });
+  dlg.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const button = $("[data-submit]", dlg);
+    if (dialogState?.kind === "content") submitContent(button);
+    if (dialogState?.kind === "schedule") submitSchedule(button);
+    if (dialogState?.kind === "dates") submitDates(button);
   });
   addEventListener("triann:view", (e) => { if (e.detail === "specialites") refresh(); });
 }
