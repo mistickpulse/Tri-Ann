@@ -571,7 +571,7 @@ function wire() {
     }
     if (e.target.matches("[data-file]")) {
       const file = e.target.files[0];
-      if (file) try { st.photo = await A.compressImage(file, { maxWidth: 1200, ratio: 4 / 3 }); } // format des cartes du site (4:3) catch (err) { e.target.value = ""; A.toast(err.userMessage || "Photo illisible.", "ko"); }
+      if (file) try { st.photo = await A.compressImage(file, { maxWidth: 1200, ratio: 4 / 3 }); } /* format des cartes du site (4:3) */ catch (err) { e.target.value = ""; A.toast(err.userMessage || "Photo illisible.", "ko"); }
     }
     if (e.target.matches("[name='sp-allergen']") && e.target.checked) $("[data-k=noAllergen]", dlg).checked = false;
     if (e.target.matches("[data-k='noAllergen']") && e.target.checked) dlg.querySelectorAll("[name='sp-allergen']").forEach((i) => (i.checked = false));
