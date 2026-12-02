@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_PRICES, priceOf, isVisible, status, currentFor, upcomingFor,
   replacementCandidates, applyPublish, validateSpecial, slugify, mergeCuts, archiveGroups, newSpecialId, withdraw, syncPieces, isLibraryOnly, libraryItems, addToLibrary, editContent, scheduleConflicts, schedule, withdrawAt, changeDates,
-  nameConflict, reactivate,
+  nameConflict, reactivate, deleteSpecial,
 } from "../src/assets/js/lib/specials.js";
 
 const SLUGS = ["moussy-le-neuf", "lagny-le-sec", "saint-maximin"];
@@ -521,4 +521,22 @@ test("validateSpecial : pas de publication sans photo (la bibliothèque seule l'
   assert.deepEqual(validateSpecial({ ...scheduled, image: "/assets/img/speciales/r-abc.jpg" }, SLUGS), []);
   const libraryOnly = { ...scheduled, from: null, until: null, etablissements: [] };
   assert.ok(!validateSpecial(libraryOnly, SLUGS).some((e) => /photo/i.test(e)));
+});
+
+test("deleteSpecial : supprime toutes les fiches de la spéciale, refusé si elle est à la carte ou programmée", () => {
+  const archived = [
+    sp({ id: "poti", from: "2026-10-01", until: "2026-11-20", etablissements: ["lagny-le-sec"] }),
+    sp({ id: "poti--2026-11-10", from: "2026-10-01", until: "2026-11-09", etablissements: ["moussy-le-neuf"] }),
+    sp({ id: "autre", name: "La Autre", from: "2026-10-01" }),
+  ];
+  const ok = deleteSpecial(archived, "poti", TODAY);
+  assert.equal(ok.error, null);
+  assert.deepEqual(ok.list.map((s) => s.id), ["autre"]);
+  const library = deleteSpecial([sp({ id: "r", name: "La Raclette", from: null, until: null, etablissements: [] })], "r", TODAY);
+  assert.deepEqual(library.list, []);
+  const live = deleteSpecial(archived, "autre", TODAY);
+  assert.match(live.error, /à la carte|programmée/);
+  assert.equal(live.list.length, 3);
+  const later = deleteSpecial([sp({ id: "x", name: "La X", from: "2026-12-20" })], "x", TODAY);
+  assert.ok(later.error);
 });

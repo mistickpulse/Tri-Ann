@@ -151,6 +151,18 @@ export function nameConflict(list, draft, iso) {
   return { groupId: baseId(mainOf(parts).id), live: parts.some((s) => status(s, iso) !== "archive") };
 }
 
+// Supprimer une spéciale de la bibliothèque : toutes ses fiches (morceaux et anciens doublons compris).
+// Refusé tant qu'elle est à la carte ou programmée quelque part : il faut d'abord la retirer des files.
+export function deleteSpecial(list, groupId, iso) {
+  const main = list.find((s) => s.id === groupId);
+  if (!main) return { list, error: null };
+  const key = nameKey(main);
+  const parts = list.filter((s) => baseId(s.id) === groupId || (key && nameKey(s) === key));
+  if (parts.some((s) => !isLibraryOnly(s) && status(s, iso) !== "archive"))
+    return { list, error: `« ${main.name} » est à la carte ou programmée : retire-la d'abord de toutes les files.` };
+  return { list: list.filter((s) => !parts.includes(s)), error: null };
+}
+
 // « Remettre à la carte » (ou nouvelle fiche au nom d'une archive) : toutes les fiches archivées de ce nom sont
 // fondues dans la fiche principale, qui sera republiée avec le même id. « archived » garde ses dates d'avant,
 // pour qu'un retrait avant parution la renvoie aux archives telle qu'elle était.

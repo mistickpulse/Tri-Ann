@@ -116,6 +116,7 @@ import { addDays, parisToday, imageVersion } from "/assets/js/lib/dates.js";
 import {
   DEFAULT_PRICES, ALL_SLUGS, priceOf, status, currentFor, upcomingFor, replacementCandidates, validateSpecial,
   restaurantsOf, baseId, slugify, libraryItems, addToLibrary, editContent, scheduleConflicts, schedule, withdrawAt, changeDates,
+  deleteSpecial,
 } from "/assets/js/lib/specials.js";
 
 const PATH = "src/_data/specialites.json";
@@ -322,7 +323,7 @@ function openContent(groupId) {
       <label class="check"><input type="checkbox" data-k="noAllergen" ${Array.isArray(s.allergens) && !s.allergens.length ? "checked" : ""}> Aucun des 14 allergènes (rien de coché et case vide : « allergènes non renseignés »)</label>
     </div><div data-preview></div></div>
     <ul class="sp-errs" data-errs role="alert" hidden></ul>
-    <div class="sp-actions"><button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="submit" data-submit>${main ? "Publier" : "Ajouter à la bibliothèque"}</button></div>
+    <div class="sp-actions">${main ? `<button class="btn danger" type="button" data-delete style="margin-right:auto">Supprimer la spéciale</button>` : ""}<button class="btn" type="button" data-close>Annuler</button><button class="btn primary" type="submit" data-submit>${main ? "Publier" : "Ajouter à la bibliothèque"}</button></div>
   </form>`);
   updateContent();
 }
@@ -502,6 +503,22 @@ async function removeAt(id, slug, button) {
   if (out) await refresh();
 }
 
+// ----- Supprimer une spéciale de la bibliothèque (toutes ses fiches) -----
+async function deleteFromLibrary(groupId, button) {
+  const s = list.find((x) => x.id === groupId);
+  if (!s) return;
+  const check = deleteSpecial(list, groupId, today());
+  if (check.error) return A.toast(check.error, "ko");
+  if (!confirm(`Supprimer définitivement « ${s.name} » de la bibliothèque ? Elle ne pourra plus être remise à la carte.`)) return;
+  const out = await A.publish(`Spéciale supprimée : ${s.name}`, async (read) => {
+    const data = (await read(PATH)) || { specialites: [] };
+    const r = deleteSpecial(data.specialites || [], groupId, today());
+    if (r.error) throw fail(r.error);
+    return [{ path: PATH, json: { ...data, specialites: r.list } }];
+  }, { button });
+  if (out) { closeDialog(); await refresh(); }
+}
+
 // ---------- Événements ----------
 function wire() {
   root.querySelector("[data-multi-icon]").innerHTML = MULTI_SVG;
@@ -552,6 +569,7 @@ function wire() {
     if (b?.matches("[data-nophoto]")) { dialogState.photo = null; dialogState.image = null; $("[data-file]", dlg).value = ""; updateContent(); }
     if (b?.matches("[data-close]")) closeDialog();
     if (b?.matches("[data-dates]")) openDates(b.dataset.dates);
+    if (b?.matches("[data-delete]") && dialogState?.groupId) deleteFromLibrary(dialogState.groupId, b);
   });
   dlg.addEventListener("submit", (e) => {
     e.preventDefault();
