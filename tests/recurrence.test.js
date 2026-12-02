@@ -75,6 +75,7 @@ test("texte : jamais de date, jamais archivé", () => {
   assert.equal(occursOn(e, "2026-12-03"), false);
   assert.equal(nextOccurrence(e, "2026-12-03"), null);
   assert.equal(isArchived(e, "2026-12-03"), false);
+  assert.equal(isArchived({ ...e, until: "2026-12-01" }, "2026-12-03"), true, "désactivé par sa date de fin");
 });
 
 test("serviceOf : midi avant 16:00, soir sinon ; null → soir", () => {

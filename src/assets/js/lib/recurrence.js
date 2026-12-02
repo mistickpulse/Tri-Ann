@@ -92,7 +92,9 @@ export function nextOccurrence(ev, iso) {
   return null;
 }
 
-export const isArchived = (ev, iso) => ev.rythme?.type !== "texte" && nextOccurrence(ev, iso) === null;
+// Archivé = plus aucune occurrence à venir ; un événement « texte » (sans date) ne l'est que par sa date de fin
+export const isArchived = (ev, iso) =>
+  ev.rythme?.type === "texte" ? Boolean(ev.until && ev.until < iso) : nextOccurrence(ev, iso) === null;
 
 const filled = (v) => String(v ?? "").trim() !== "";
 
@@ -146,7 +148,7 @@ export function sanitizeEvenements(data, allowedSlugs, warn = console.warn) {
   const list = Array.isArray(data?.evenements) ? data.evenements : [];
   return list.filter((ev) => {
     const errors = validateEvent(ev || {}, allowedSlugs);
-    if (errors.length) warn(`evenements.json : « ${ev?.id || ev?.name || "?"} » ignoré : ${errors.join(" ")}`);
+    if (errors.length) warn(`[evenements.json] « ${ev?.id || ev?.name || "?"} » ignoré : ${errors.join(" ")}`);
     return !errors.length;
   });
 }

@@ -1,0 +1,69 @@
+{
+  "evenements": [
+    {
+      "id": "karaoke",
+      "kind": "evenement",
+      "name": "Soirée karaoké",
+      "name_en": "Karaoke night",
+      "short": "Karaoké",
+      "short_en": "Karaoke",
+      "description": "Dîner et micro ouvert, ambiance garantie !",
+      "description_en": "Dinner and open mic, great atmosphere guaranteed!",
+      "time": "Dès 19h45",
+      "time_en": "From 7:45 pm",
+      "start": "19:45",
+      "icon": "mic",
+      "avis": "karaok",
+      "image": null,
+      "etablissements": ["lagny-le-sec", "saint-maximin"],
+      "rythme": { "type": "hebdo", "day": "thu" },
+      "from": null,
+      "until": null,
+      "skip": []
+    },
+    {
+      "id": "anniversaire-tri-ann-3",
+      "kind": "evenement",
+      "name": "Les 1 an du Tri-Ann 3",
+      "name_en": "Tri-Ann 3 turns one",
+      "short": "1 an !",
+      "short_en": "1st birthday",
+      "description": "Pour fêter le premier anniversaire du restaurant, un Kir Breton vous est offert (version sans alcool : jus d'orange ou d'ananas). Pensez à réserver !",
+      "description_en": "To celebrate the restaurant's first birthday, enjoy a complimentary Kir Breton (alcohol-free option: orange or pineapple juice). Booking recommended!",
+      "time": "Dès 19h",
+      "time_en": "From 7 pm",
+      "start": "19:00",
+      "icon": "party",
+      "image": null,
+      "etablissements": ["saint-maximin"],
+      "rythme": { "type": "date", "date": "2026-10-15" },
+      "from": null,
+      "until": null,
+      "skip": []
+    },
+    {
+      "id": "concerts",
+      "kind": "evenement",
+      "name": "Soirées musicales et concerts",
+      "name_en": "Live music nights",
+      "short": "Concert",
+      "short_en": "Live music",
+      "description": "Concerts, scène ouverte et instruments à disposition. Suivez la page du restaurant pour connaître les prochaines dates.",
+      "description_en": "Concerts and open stage, instruments available. Follow the restaurant's page for upcoming dates.",
+      "time": "",
+      "time_en": "",
+      "start": null,
+      "icon": "guitar",
+      "image": null,
+      "etablissements": ["lagny-le-sec", "saint-maximin"],
+      "rythme": {
+        "type": "texte",
+        "recurring": "Régulièrement, dates annoncées sur nos réseaux et ici",
+        "recurring_en": "Regularly, dates announced on our social media and here"
+      },
+      "from": null,
+      "until": "2026-12-01",
+      "skip": []
+    }
+  ]
+}

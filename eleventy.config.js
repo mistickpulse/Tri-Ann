@@ -1,9 +1,11 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { HtmlBasePlugin } from "@11ty/eleventy";
 import nunjucks from "nunjucks";
 import { addDays, parisToday, inWindow } from "./src/assets/js/lib/dates.js";
 import { bannerOf, dateRangeText, dayText, sanitizeOuvertures, upcomingExceptions } from "./src/assets/js/lib/ouvertures.js";
 import { priceOf, isVisible, status, validateSpecial, mergeCuts } from "./src/assets/js/lib/specials.js";
+import { isArchived, nextOccurrence, restaurantsOf, sanitizeEvenements } from "./src/assets/js/lib/recurrence.js";
+import readEventWords from "./src/_data/eventWords.js";
 
 export default function (eleventyConfig) {
   // Sous-dossier GitHub Pages (ex. "/Tri-Ann/"). Avec un nom de domaine perso, mettre "/".
@@ -36,12 +38,20 @@ export default function (eleventyConfig) {
     return mergeCuts((specials || []).map((s) => s.data), today).map((d) => ({ data: { ...d, visible: isVisible(d, today) } }));
   };
   eleventyConfig.addFilter("anyVisible", (specials) => (specials || []).some((s) => s.data.visible !== false));
-  eleventyConfig.addCollection("events", (api) =>
-    api
-      .getFilteredByGlob("src/content/events/*.md")
-      .filter((e) => e.data.active !== false)
-      .sort((a, b) => String(a.data.date || "").localeCompare(String(b.data.date || "")))
-  );
+  // --- Événements : src/_data/evenements.json (modifié par l'espace équipe), logique dans lib/recurrence.js ---
+  // Au build on garde ceux qui ont encore une occurrence (ou les événements « texte » non terminés) ;
+  // le calendrier recalcule chaque jour dans le navigateur. Une entrée invalide est ignorée, jamais d'échec du build.
+  eleventyConfig.addWatchTarget("src/_data/evenements.json");
+  eleventyConfig.addCollection("events", () => {
+    const today = parisToday();
+    const slugs = JSON.parse(readFileSync("src/_data/restaurants.json", "utf8")).map((r) => r.slug);
+    const data = JSON.parse(readFileSync("src/_data/evenements.json", "utf8"));
+    return sanitizeEvenements(data, slugs)
+      .filter((ev) => !isArchived(ev, today))
+      .map((ev) => ({ data: ev, next: nextOccurrence(ev, today) || "9999" }))
+      .sort((a, b) => a.next.localeCompare(b.next))
+      .map(({ data }) => ({ data }));
+  });
   eleventyConfig.addCollection("notices", (api) =>
     api.getFilteredByGlob("src/content/notices/*.md").filter((n) => n.data.active !== false)
   );
@@ -85,11 +95,11 @@ export default function (eleventyConfig) {
     return a;
   };
   const plain = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  // Mots des avis liés aux événements (ligne « avis: » des fichiers src/content/events, ex. karaok)
-  const EVENT_WORDS = readdirSync("src/content/events")
-    .map((f) => readFileSync(`src/content/events/${f}`, "utf8").match(/^avis:\s*(.+)$/m)?.[1].trim())
-    .filter(Boolean)
-    .map(plain);
+  // Mots des avis liés aux événements (champ « avis » de src/_data/evenements.json, ex. karaok)
+  let EVENT_WORDS = [];
+  eleventyConfig.on("eleventy.before", () => {
+    EVENT_WORDS = readEventWords();
+  });
   const aboutEvent = (rv) => EVENT_WORDS.some((w) => plain(rv.text).includes(w));
   eleventyConfig.addFilter("reviewQuotes", (data, restaurants, slugs) => {
     const out = [];
@@ -166,8 +176,6 @@ export default function (eleventyConfig) {
   eleventyConfig.addFilter("allergenAttr", (a) => (a == null ? "unknown" : a.length ? a.join(" ") : "none"));
   eleventyConfig.addFilter("json", (v) => JSON.stringify(v));
 
-  // Données du calendrier : événements datés (date) ou hebdomadaires (weekly: mon…sun)
-  const ymd = (d) => (d instanceof Date ? d.toISOString().slice(0, 10) : d ? String(d) : null);
   const eventIcons = JSON.parse(readFileSync("src/_data/eventIcons.json", "utf8"));
   const eventIconSvg = (name) => (eventIcons[name] && name !== "_info" ? eventIcons[name] : null);
   eleventyConfig.addFilter("eventIcon", (name) => {
@@ -200,36 +208,46 @@ export default function (eleventyConfig) {
     const perResto = Object.values(Object.groupBy(shuffle(list), (rv) => rv.label)).flatMap((l) => l.slice(0, 4));
     return shuffle(perResto).map((rv) => ({ rating: rv.rating, author: rv.author, label: rv.label, text: aroundWord(rv.text, word, 130) }));
   };
+  // Données du calendrier : rythme de chaque événement daté ; events.js calcule les occurrences (lib/recurrence.js)
+  // et masque celles des services fermés ou privatisés (horaires lus sur <body data-ouvertures>).
+  const withBase = (path) => (path && path.startsWith("/") ? (process.env.PATH_PREFIX || "/").replace(/\/$/, "") + path : path || null);
   eleventyConfig.addFilter("calendarData", (events, restaurants, reviews, manual) => {
     const all = restaurants.map((r) => r.slug);
     const bi = (d, k) => (d[k] ? { fr: d[k], en: d[k + "_en"] || d[k] } : null);
-    const list = (events || []).map(({ data: d }) => ({
-      name: bi(d, "name"),
-      short: bi(d, "short"),
-      icon: eventIconSvg(d.icon),
-      desc: bi(d, "description"),
-      time: bi(d, "time"),
-      date: ymd(d.date),
-      weekly: d.weekly || null,
-      from: ymd(d.from),
-      until: ymd(d.until),
-      restaurants: !d.etablissements || d.etablissements.includes("tous") ? all : d.etablissements,
-    }));
-    list.forEach((e, i) => (e.reviews = eventReviews(events[i].data.avis, e.restaurants, restaurants, reviews, manual)));
+    const list = (events || [])
+      .map(({ data: d }) => d)
+      .filter((d) => d.rythme.type !== "texte")
+      .map((d) => ({
+        id: d.id,
+        name: bi(d, "name"),
+        short: bi(d, "short"),
+        icon: eventIconSvg(d.icon),
+        desc: bi(d, "description"),
+        time: bi(d, "time"),
+        image: withBase(d.image),
+        start: d.start || null,
+        rythme: d.rythme,
+        from: d.from || null,
+        until: d.until || null,
+        skip: d.skip || [],
+        etablissements: d.etablissements,
+        restaurants: restaurantsOf(d, all),
+        reviews: eventReviews(d.avis, restaurantsOf(d, all), restaurants, reviews, manual),
+      }));
     return JSON.stringify({
       restaurants: restaurants.map(({ slug, city, color, phone, phoneIntl }) => ({ slug, city, color, phone, phoneIntl })),
-      events: list.filter((e) => e.date || e.weekly),
+      events: list,
     }).replace(/</g, "\\u003c");
   });
-  // Événements sans date ni jour fixe (ex. concerts annoncés sur les réseaux)
+  // Événements sans date (rythme « texte », ex. concerts annoncés sur les réseaux)
   eleventyConfig.addFilter("undatedEvents", (events, restaurants, only) =>
     (events || [])
-      .filter((e) => !e.data.date && !e.data.weekly)
+      .filter((e) => e.data.rythme.type === "texte")
       .map(({ data: d }) => ({
         name: { fr: d.name, en: d.name_en || d.name },
-        recurring: { fr: d.recurring || "", en: d.recurring_en || d.recurring || "" },
+        recurring: { fr: d.rythme.recurring || "", en: d.rythme.recurring_en || d.rythme.recurring || "" },
         icon: d.icon || null,
-        restaurants: restaurants.filter((r) => (!only || r.slug === only) && (!d.etablissements || d.etablissements.includes("tous") || d.etablissements.includes(r.slug))),
+        restaurants: restaurants.filter((r) => (!only || r.slug === only) && restaurantsOf(d, restaurants.map((x) => x.slug)).includes(r.slug)),
       }))
       .filter((e) => e.restaurants.length)
   );

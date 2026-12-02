@@ -6,6 +6,9 @@
 //
 // Quota : 1 demande par restaurant et par langue (2 restaurants x 4 langues = 8 demandes, limite fixée à 15 par jour).
 import fs from "node:fs";
+import { eventsWithWords, plain } from "../src/_data/eventWords.js";
+import { isArchived, restaurantsOf } from "../src/assets/js/lib/recurrence.js";
+import { parisToday } from "../src/assets/js/lib/dates.js";
 
 const KEY = process.env.GOOGLE_PLACES_KEY;
 const LANGS = ["fr", "en", "de", "es"];
@@ -18,18 +21,15 @@ if (!KEY) {
   process.exit(1);
 }
 
-const plain = (s) => String(s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const restaurants = JSON.parse(fs.readFileSync("src/_data/restaurants.json", "utf8"));
 const manual = JSON.parse(fs.readFileSync(OUT, "utf8"));
 
-// Restaurants et mots-clés tirés des événements (ligne « avis: » des fichiers src/content/events)
+// Restaurants et mots-clés tirés des événements en cours (champ « avis » de src/_data/evenements.json)
 const targets = new Map();
-for (const f of fs.readdirSync("src/content/events")) {
-  const src = fs.readFileSync(`src/content/events/${f}`, "utf8");
-  const word = src.match(/^avis:\s*(.+)$/m)?.[1].trim();
-  if (!word || /^active:\s*false/m.test(src)) continue;
-  const slugs = src.match(/^etablissements:\s*\[(.*)\]/m)?.[1].split(",").map((s) => s.trim()) || restaurants.map((r) => r.slug);
-  for (const s of slugs) targets.set(s, [...(targets.get(s) || []), plain(word)]);
+const allSlugs = restaurants.map((r) => r.slug);
+for (const ev of eventsWithWords()) {
+  if (isArchived(ev, parisToday())) continue;
+  for (const s of restaurantsOf(ev, allSlugs)) targets.set(s, [...(targets.get(s) || []), plain(ev.avis.trim())]);
 }
 
 let calls = 0;
