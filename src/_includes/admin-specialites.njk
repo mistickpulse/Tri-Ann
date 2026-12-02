@@ -84,6 +84,12 @@
 
 <main class="view-specialites" data-sp>
   <section class="card">
+    <h2>Programmation</h2>
+    <div class="sp-queues" data-sp-queues></div>
+    <div class="sp-multi" data-drop="multi"><span data-multi-icon></span> Plusieurs restaurants : déposer ici</div>
+  </section>
+
+  <section class="card">
     <div class="sp-head">
       <h2>Bibliothèque</h2>
       <div class="sp-filters" role="group" aria-label="Filtrer" data-sp-filters>
@@ -94,14 +100,8 @@
       </div>
       <button class="btn small primary" type="button" data-sp-new>+ Nouvelle spéciale</button>
     </div>
-    <p class="muted">Toutes les spéciales, une seule fois chacune (archives comprises). Glisser <b>⠿</b> dans la file d'un restaurant, ou le pictogramme « plusieurs restaurants » sur la zone du même nom. Sur téléphone : toucher une spéciale puis « Programmer ».</p>
+    <p class="muted">Toutes les spéciales, une seule fois chacune (archives comprises). Glisser <b>⠿</b> vers le haut dans la file d'un restaurant, ou le pictogramme « plusieurs restaurants » sur la zone du même nom, sous les files. Sur téléphone : toucher une spéciale puis « Programmer ».</p>
     <ul class="sp-lib" data-sp-lib><li class="sp-none">Chargement…</li></ul>
-  </section>
-
-  <section class="card">
-    <h2>Programmation</h2>
-    <div class="sp-multi" data-drop="multi"><span data-multi-icon></span> Plusieurs restaurants : déposer ici</div>
-    <div class="sp-queues" data-sp-queues></div>
   </section>
 
   <dialog class="sp-dlg" data-sp-dlg></dialog>
@@ -222,9 +222,11 @@ function dragLoop(now = performance.now()) {
   const dt = Math.min(100, now - (drag.t || now)); // vitesse en px/s, quelle que soit la fréquence d'images
   drag.t = now;
   if (drag.moved) {
+    // La bibliothèque est sous les files : on remonte en glissant vers le haut, juste sous la barre d'onglets (collée en haut)
     const edge = 80, y = drag.y, speed = (d) => Math.round((Math.min(edge, d) / edge) * 1400 * dt / 1000);
+    const top = Math.max(0, document.querySelector(".bar")?.getBoundingClientRect().bottom || 0);
     if (y > innerHeight - edge) scrollBy(0, speed(y - innerHeight + edge));
-    else if (y < edge) scrollBy(0, -speed(edge - y));
+    else if (y < top + edge) scrollBy(0, -speed(top + edge - y));
     const t = dropTarget(drag.x, drag.y);
     if (t !== drag.over) { drag.over?.classList.remove("sp-over"); t?.classList.add("sp-over"); drag.over = t; }
   }
