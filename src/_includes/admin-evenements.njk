@@ -1,0 +1,12 @@
+{#- Vue « Événements » de l'espace équipe, incluse dans src/admin/outil.njk (chiffrée avec lui).
+    À remplacer par la vraie vue (plan docs/superpowers/plans/2026-12-02-espace-equipe-contenus.md, tâche 11).
+    Contrat : un <main class="view-evenements"> (affiché seulement quand l'onglet est choisi), et le socle
+    window.TriAnnAdmin de admin-publier.njk (load, publish, compressImage, toast, restaurantPicker…),
+    prêt pour tout <script type="module"> placé ici ; l'événement « triann:view » (detail = "evenements") signale l'ouverture de l'onglet
+    (aussi au chargement de la page quand cet onglet était le dernier ouvert). -#}
+<main class="view-evenements">
+  <section class="card soon">
+    <h2>Événements</h2>
+    <p class="muted">Bientôt : cette page permettra de modifier le site directement.</p>
+  </section>
+</main>

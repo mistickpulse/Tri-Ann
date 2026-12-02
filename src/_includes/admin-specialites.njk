@@ -1,0 +1,12 @@
+{#- Vue « Spéciales » de l'espace équipe, incluse dans src/admin/outil.njk (chiffrée avec lui).
+    À remplacer par la vraie vue (plan docs/superpowers/plans/2026-12-02-espace-equipe-contenus.md, tâche 10).
+    Contrat : un <main class="view-specialites"> (affiché seulement quand l'onglet est choisi), et le socle
+    window.TriAnnAdmin de admin-publier.njk (load, publish, compressImage, toast, restaurantPicker…),
+    prêt pour tout <script type="module"> placé ici ; l'événement « triann:view » (detail = "specialites") signale l'ouverture de l'onglet
+    (aussi au chargement de la page quand cet onglet était le dernier ouvert). -#}
+<main class="view-specialites">
+  <section class="card soon">
+    <h2>Spéciales</h2>
+    <p class="muted">Bientôt : cette page permettra de modifier le site directement.</p>
+  </section>
+</main>
