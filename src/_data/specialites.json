@@ -96,15 +96,8 @@
       "etablissements": [
         "lagny-le-sec"
       ],
-      "from": "2026-12-02",
-      "until": null,
-      "archived": {
-        "from": "2026-10-05",
-        "until": "2026-12-01",
-        "etablissements": [
-          "tous"
-        ]
-      }
+      "from": "2026-12-01",
+      "until": "2026-12-01"
     },
     {
       "id": "kurunen",
@@ -169,9 +162,7 @@
         "lagny-le-sec"
       ],
       "from": "2026-10-08",
-      "until": "2026-12-01",
-      "replacedBy": "dame-helene",
-      "untilBefore": null
+      "until": null
     },
     {
       "id": "pimprenelle",
