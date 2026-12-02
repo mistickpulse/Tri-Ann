@@ -56,6 +56,8 @@ document.querySelectorAll("[data-clear-allergens]").forEach((b) =>
 );
 
 function matches(li, f) {
+  // Spéciale hors de ses dates (pas encore commencée ou terminée) : voir specials-live.js
+  if (li.hasAttribute("data-date-off")) return false;
   // Spéciale du moment : seulement pour le restaurant choisi (ou celui de la commande à emporter)
   if (li.dataset.restos) {
     const r = li.dataset.restos.split(" ");
@@ -273,6 +275,7 @@ if (categories.some((c) => c.id === fromHash)) selectedCat = fromHash;
 setupTakeaway();
 renderSpecialsUi();
 applyFilters();
+document.addEventListener("specials:dates", applyFilters);
 if (selectedCat) requestAnimationFrame(scrollToResults);
 if (params.has("speciales") && !selectedCat) {
   requestAnimationFrame(() => {

@@ -45,13 +45,14 @@ scripts: ["/assets/js/events.js"]
     {%- for r in restaurants %}
     {%- set specials = collections.specials | forRestaurant(r.slug) %}
     <div class="tab-panel" role="tabpanel" id="panel-{{ r.slug }}" aria-labelledby="tab-{{ r.slug }}"{% if r.slug != site.defaultSpecialsRestaurant %} hidden{% endif %}>
+      <div data-specials-block>
       {%- if specials.length %}
       <div class="grid-cards">
         {%- for s in specials %}{{ specialCard(s, lang) }}{% endfor %}
       </div>
-      {%- else %}
-      <p class="muted">{{ "home.noSpecials" | t(lang) }}</p>
       {%- endif %}
+      <p class="muted" data-no-specials{% if specials | anyVisible %} hidden{% endif %}>{{ "home.noSpecials" | t(lang) }}</p>
+      </div>
     </div>
     {%- endfor %}
   </div>
@@ -125,3 +126,6 @@ scripts: ["/assets/js/events.js"]
     {{ eventsCalendar(collections.events, lang, restaurants) }}
   </div>
 </section>
+
+{#- Bascule des spéciales à leur date (module ES : la variable « scripts » de base.njk ne charge que des scripts classiques) #}
+<script type="module" src="/assets/js/specials-live.js"></script>
