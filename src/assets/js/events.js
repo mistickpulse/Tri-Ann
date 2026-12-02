@@ -129,7 +129,7 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
         const cls = ["cal-cell", past && "is-past", iso(d) === iso(today) && "is-today", evs.length && "has-events", closures.length && "has-closure", selected && iso(d) === iso(selected) && "is-selected"].filter(Boolean).join(" ");
         const pills = evs.map((e) => `<span class="cal-pill">${dots(e.restaurants)}<span class="cal-pill-name">${esc(t(e.short) || t(e.name))}</span></span>`).join("");
         const label = [longDate(d), closureText(closures), evs.map((e) => t(e.name)).join(", ")].filter(Boolean).join(" : ");
-        cells.push(evs.length
+        cells.push(evs.length || closures.length
           ? `<button type="button" class="${cls}" data-day="${iso(d)}" aria-label="${esc(label)}"><span class="cal-num">${n}</span>${closureHtml(closures)}${pills}</button>`
           : `<div class="${cls}"${closures.length ? ` aria-label="${esc(label)}"` : ""}><span class="cal-num">${n}</span>${closureHtml(closures)}</div>`);
       }
@@ -159,12 +159,46 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
       detail.querySelector("[data-ticker]").addEventListener("click", () => { next(); clearInterval(tickerTimer); tickerTimer = setInterval(next, 6000); });
     }
 
+    // Fermetures et privatisations du jour, en entrées complètes dans le détail (comme un événement) :
+    // « Privatisé le midi », « Fermé le soir », « Fermé toute la journée »… avec le restaurant et le message éventuel
+    const NOTICE_TXT = {
+      fr: { ferme: "Fermé", privatise: "Privatisé", midi: "le midi", soir: "le soir", day: "toute la journée" },
+      en: { ferme: "Closed", privatise: "Private event", midi: "at lunch", soir: "in the evening", day: "all day" },
+    };
+    const NOTICE_IC = '<path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"/><path d="M4.9 4.9l14.2 14.2"/>';
+    function noticesOn(date) {
+      const key = iso(date);
+      const L = NOTICE_TXT[lang] || NOTICE_TXT.fr;
+      const groups = new Map();
+      for (const slug of shown()) {
+        if (!closureOf(slug, key)) continue;
+        const info = dayInfo(ouvertures, slug, key);
+        const base = baseHours(ouvertures, slug, key);
+        const usual = { midi: base.some((x) => x[0] < LUNCH_END), soir: base.some((x) => x[0] >= LUNCH_END) };
+        const hit = ["midi", "soir"].filter((k) => info[k] === "privatise" || (info[k] !== "ouvert" && usual[k]));
+        const state = (k) => (info[k] === "privatise" ? "privatise" : "ferme");
+        const title = hit.length === 2 && state("midi") === state("soir")
+          ? `${L[state("midi")]} ${L.day}`
+          : hit.map((k) => `${L[state(k)]} ${L[k]}`).join(" · ");
+        const msg = info.exceptions.map((x) => (lang === "en" && x.message_en) || x.message).filter(Boolean).join(" ");
+        const id = title + "|" + msg;
+        if (!groups.has(id)) groups.set(id, { title, msg, slugs: [] });
+        groups.get(id).slugs.push(slug);
+      }
+      return [...groups.values()];
+    }
+
     function renderDetail() {
       if (!selected) { detail.hidden = true; return; }
       const evs = eventsOn(selected);
       detail.hidden = false;
-      const closures = closuresOn(selected);
-      detail.innerHTML = `<h3>${esc(longDate(selected))}</h3>` + (closures.length ? `<p class="cal-closures">${closureHtml(closures)}</p>` : "") + evs.map((e) => `
+      const notices = noticesOn(selected);
+      detail.innerHTML = `<h3>${esc(longDate(selected))}</h3>` + notices.map((n) => `
+        <article class="cal-event cal-notice">
+          <h4><span class="ev-ic">${svg(NOTICE_IC, 18)}</span>${esc(n.title)}</h4>
+          ${n.msg ? `<p class="muted">${esc(n.msg)}</p>` : ""}
+          <p class="cal-where">${where(n.slugs)}</p>
+        </article>`).join("") + evs.map((e) => `
         <article class="cal-event">
           ${e.image ? `<img class="cal-poster" src="${esc(e.image)}" alt="${esc(t(e.name))}" data-zoom loading="lazy">` : ""}
           <h4>${e.icon ? `<span class="ev-ic">${svg(e.icon, 18)}</span>` : ""}${esc(t(e.name))}${e.time ? ` <span class="muted">· ${esc(t(e.time))}</span>` : ""}</h4>

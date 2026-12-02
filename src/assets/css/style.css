@@ -748,6 +748,9 @@ dialog.sheet .newsletter-form { display: grid; gap: 14px; margin: 0; text-align:
 .cal-regular .up-ic { position: absolute; top: 2px; right: 0; }
 .cal-event h4 { display: flex; align-items: center; gap: 8px; }
 .ev-ic { display: inline-grid; place-items: center; color: var(--accent-strong); }
+/* Fermeture ou privatisation du jour (détail d'une case) : même forme qu'un événement, en plus discret */
+.cal-notice { padding: 10px 12px; border: 1px dashed var(--line); border-radius: 12px; }
+.cal-notice .ev-ic { color: var(--muted); }
 
 /* Photos des spécialités en grand (remplace les petites vignettes rondes) */
 .dish[data-thumb] { grid-template-columns: 220px minmax(0, 1fr); gap: 22px; align-items: center; }
