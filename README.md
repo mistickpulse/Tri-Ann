@@ -55,6 +55,7 @@ Pictos des événements : `src/_data/eventIcons.json`.
 
 ## Documents
 
+- `docs/Tri-Ann - Guide espace equipe (….pdf` : guides PDF pour les directeurs (menus, spéciales, événements, horaires et fermetures).
 - `docs/formulaires/` : anciens formulaires par mail. Les 3 premiers (spécialités, événements, horaires) sont remplacés par l'espace équipe ; le 4 (menus spéciaux) sert encore en attendant l'onglet correspondant.
 - `docs/superpowers/` : conception et plan de l'espace équipe (spéciales, événements, ouvertures).
 - `docs/textes-a-valider.md` : liste des textes numérotés (T1, T2…) de la version de relecture.
