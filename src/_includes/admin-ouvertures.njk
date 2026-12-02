@@ -1,12 +1,606 @@
 {#- Vue « Ouvertures » de l'espace équipe, incluse dans src/admin/outil.njk (chiffrée avec lui).
-    À remplacer par la vraie vue (plan docs/superpowers/plans/2026-12-02-espace-equipe-contenus.md, tâche 12).
-    Contrat : un <main class="view-ouvertures"> (affiché seulement quand l'onglet est choisi), et le socle
-    window.TriAnnAdmin de admin-publier.njk (load, publish, compressImage, toast, restaurantPicker…),
-    prêt pour tout <script type="module"> placé ici ; l'événement « triann:view » (detail = "ouvertures") signale l'ouverture de l'onglet
-    (aussi au chargement de la page quand cet onglet était le dernier ouvert). -#}
+    Modifie src/_data/ouvertures.json (format et règles : src/assets/js/lib/ouvertures.js) :
+    horaires habituels par restaurant (tout de suite ou à partir d'une date), et exceptions
+    (fermé, horaires modifiés, ouverture exceptionnelle d'un jour, privatisé).
+    Publication par le socle window.TriAnnAdmin (admin-publier.njk) ; l'onglet se recharge à chaque « triann:view ». -#}
+<style>
+  .view-ouvertures .ov-col { display: grid; gap: 14px; }
+  .view-ouvertures [hidden] { display: none !important; }
+  .view-ouvertures .seg { display: flex; flex-wrap: wrap; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 3px; }
+  .view-ouvertures .seg button { flex: 1 1 auto; border: 0; background: none; color: var(--muted); border-radius: 11px; padding: .45em .8em; cursor: pointer; font-weight: 600; }
+  .view-ouvertures .seg button[aria-pressed="true"] { background: var(--accent); color: #141110; }
+  .view-ouvertures .kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .view-ouvertures .kinds label { position: relative; display: grid; gap: 2px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; cursor: pointer; background: var(--bg); }
+  .view-ouvertures .kinds label:has(input:checked) { border-color: var(--accent); background: var(--bg2); outline: 1px solid var(--accent); }
+  .view-ouvertures .kinds input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .view-ouvertures .kinds b { font-size: .92rem; }
+  .view-ouvertures .kinds small { color: var(--muted); font-size: .78rem; line-height: 1.3; }
+  .view-ouvertures .radios { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .view-ouvertures .radios label { display: flex; gap: 6px; align-items: center; font-size: .9rem; }
+  .view-ouvertures .radios input, .view-ouvertures .check input { width: auto; }
+  .view-ouvertures .svc { display: grid; grid-template-columns: 64px 1fr; gap: 6px 8px; align-items: center; }
+  .view-ouvertures .svc > b { font-size: .88rem; }
+  .view-ouvertures .svc .times { grid-column: 2; display: flex; gap: 6px; align-items: center; }
+  .view-ouvertures .times input { width: 7.2em; }
+  .view-ouvertures .note { margin: 0; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--bg2); border-radius: 0 8px 8px 0; font-size: .86rem; }
+  .view-ouvertures .note.warn { border-left-color: #d8b25a; }
+  .view-ouvertures .errors { margin: 0; padding: 8px 10px 8px 26px; color: var(--ko); border: 1px solid var(--ko); border-radius: 8px; font-size: .88rem; }
+  .view-ouvertures .errors:empty { display: none; }
+  .view-ouvertures .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .view-ouvertures .banner-prev { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 10px 14px; border-radius: 10px; background: #4f6875; color: #fff; font-size: .92rem; }
+  .view-ouvertures .site-prev { margin: 0; padding: 10px 12px; border-radius: 10px; background: #fbf8f3; color: #2a211b; font-size: .9rem; }
+  .view-ouvertures .site-prev small { display: block; color: #6b625b; }
+  .view-ouvertures .days { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: .86rem; }
+  .view-ouvertures .days li { display: grid; grid-template-columns: 8.5em 1fr; gap: 8px; padding: 3px 6px; border-radius: 6px; }
+  .view-ouvertures .days li.changed { background: var(--bg2); }
+  .view-ouvertures .days li span:first-child { color: var(--muted); }
+  .view-ouvertures .days .off { color: var(--ko); }
+  .view-ouvertures .days .usual { color: var(--muted); font-style: italic; }
+  .view-ouvertures .list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .view-ouvertures .list li { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+  .view-ouvertures .list li.editing { border-color: var(--accent); }
+  .view-ouvertures .list .what { font-size: .9rem; }
+  .view-ouvertures .list .meta { color: var(--muted); font-size: .8rem; }
+  .view-ouvertures .list .actions { justify-content: flex-end; }
+  .view-ouvertures details summary { cursor: pointer; font-weight: 600; color: var(--muted); }
+  .view-ouvertures details[open] summary { margin-bottom: 8px; }
+  .view-ouvertures .week { display: grid; gap: 4px; }
+  .view-ouvertures .week .day { display: grid; grid-template-columns: 5.6em 1fr; gap: 4px 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
+  .view-ouvertures .week .day > b { font-size: .9rem; grid-row: span 2; }
+  .view-ouvertures .week .slot { display: flex; gap: 6px; align-items: center; font-size: .88rem; color: var(--muted); }
+  .view-ouvertures .week .slot .check { width: 4.4em; flex: none; color: var(--ink); }
+  .view-ouvertures .week .slot input[type="time"] { width: 6.4em; padding: .35em .4em; }
+  .view-ouvertures .week .slot .hrs { display: flex; gap: 6px; align-items: center; }
+  .view-ouvertures .week .slot .shut { font-style: italic; }
+  .view-ouvertures .week .slot:has([data-on]:checked) .shut, .view-ouvertures .week .slot:has([data-on]:not(:checked)) .hrs { display: none; }
+  .view-ouvertures .loading { color: var(--muted); }
+  @media (max-width: 520px) {
+    .view-ouvertures .kinds { grid-template-columns: 1fr; }
+    .view-ouvertures .week .day { grid-template-columns: 1fr; }
+    .view-ouvertures .week .day > b { grid-row: auto; }
+    .view-ouvertures .days li { grid-template-columns: 7.5em 1fr; }
+  }
+</style>
+
 <main class="view-ouvertures">
-  <section class="card soon">
-    <h2>Ouvertures</h2>
-    <p class="muted">Bientôt : cette page permettra de modifier le site directement.</p>
-  </section>
+  <div class="ov-col">
+    <section class="card">
+      <h2>Restaurant</h2>
+      <div class="seg" role="group" aria-label="Restaurant" data-ov-restos></div>
+    </section>
+    <section class="card" data-ov-form><p class="loading">Chargement…</p></section>
+  </div>
+  <div class="ov-col">
+    <section class="card" data-ov-lists></section>
+    <section class="card" data-ov-hab></section>
+  </div>
 </main>
+
+{% raw %}
+<script type="module">
+import { parisToday, addDays, weekdayKey, daysBetween } from "/assets/js/lib/dates.js";
+import { baseHours, weekHours, dayInfo, bannerOf, dayText, dateRangeText, validateOuvertures, DAY_ORDER } from "/assets/js/lib/ouvertures.js";
+
+const A = window.TriAnnAdmin;
+const PATH = "src/_data/ouvertures.json";
+const root = document.querySelector(".view-ouvertures");
+const $ = (s, el = root) => el.querySelector(s);
+const esc = A.esc;
+const RESTOS = A.restaurants;
+const ALL = RESTOS.map((r) => r.slug);
+const DAY_FR = { mon: "Lundi", tue: "Mardi", wed: "Mercredi", thu: "Jeudi", fri: "Vendredi", sat: "Samedi", sun: "Dimanche" };
+const DEFAULT = { midi: ["12:00", "14:00"], soir: ["19:00", "22:00"] };
+const isLunch = (slot) => slot[0] < "16:00";
+const empty = () => ({ habituels: [], exceptions: [] });
+
+let data = empty();
+let today = parisToday();
+let slug = (() => { try { const s = localStorage.getItem("triann-ouvertures-resto"); return ALL.includes(s) ? s : ALL[0]; } catch { return ALL[0]; } })();
+let editingId = null; // exception en cours de modification
+let habEdit = null;   // { id, from } : horaires programmés en cours de modification (null = horaires en vigueur)
+
+// ---------- Textes ----------
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const fmtTime = (t) => t.replace(":00", "h").replace(":", "h");
+const slotText = ([a, b]) => `${fmtTime(a)}–${fmtTime(b)}`;
+const short = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const shortDay = (iso) => new Date(iso + "T00:00:00Z").toLocaleDateString("fr-FR", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+const slugsOf = (r) => (!r || r.includes("tous") ? ALL : r.filter((s) => ALL.includes(s)));
+const isAll = (r) => r.includes("tous") || ALL.every((s) => r.includes(s));
+const cityOf = (s) => RESTOS.find((r) => r.slug === s)?.city || s;
+const citiesText = (r) => (isAll(r) ? "les 3 restaurants" : slugsOf(r).map(cityOf).join(", "));
+const withYear = (iso) => `${dayText(iso, "fr")} ${iso.slice(0, 4)}`;
+const datesText = (e) => cap(e.from === e.until ? dayText(e.from, "fr") : dateRangeText(e.from, e.until, "fr"));
+const SERVICE_TXT = { journee: "", midi: " midi", soir: " soir" };
+
+// Exception « horaires » d'un jour qui ouvre un service habituellement fermé = ouverture exceptionnelle
+function kindOf(e) {
+  if (e.type !== "horaires") return e.type;
+  if (e.from !== e.until) return "horaires";
+  const base = baseHours(data, slugsOf(e.etablissements)[0], e.from);
+  return ["midi", "soir"].some((k) => e.hours?.[k] && !base.some((s) => (k === "midi") === isLunch(s))) ? "ouverture" : "horaires";
+}
+
+// Ligne de la section « Horaires exceptionnels » de la page du restaurant (mêmes textes que le site)
+function siteLabel(e) {
+  if (e.type === "ferme") return { journee: "Fermé", midi: "Fermé le midi", soir: "Fermé le soir" }[e.service];
+  if (e.type === "privatise") return { journee: "Privatisé, fermé au public", midi: "Privatisé le midi, fermé au public", soir: "Privatisé le soir, fermé au public" }[e.service];
+  const h = e.hours || {};
+  const open = ["midi", "soir"].filter((k) => h[k]).map((k) => slotText(h[k]));
+  const parts = open.length ? [`Horaires : ${open.join(" / ")}`] : [];
+  if (h.midi === null) parts.push("Fermé le midi");
+  if (h.soir === null) parts.push("Fermé le soir");
+  return parts.join(" · ");
+}
+
+// « fermé le 24/12 soir », « ouverture exceptionnelle le 14/12 », « horaires modifiés du 22/12 au 28/12 »
+function commitText(e) {
+  const when = e.from === e.until ? `le ${short(e.from)}` : `du ${short(e.from)} au ${short(e.until)}`;
+  const k = kindOf(e);
+  if (k === "ferme") return `fermé ${when}${SERVICE_TXT[e.service]}`;
+  if (k === "privatise") return `privatisé ${when}${SERVICE_TXT[e.service]}`;
+  if (k === "ouverture") return `ouverture exceptionnelle ${when}`;
+  return `horaires modifiés ${when}`;
+}
+const KIND_TITLE = { ferme: "Fermé", horaires: "Horaires modifiés", ouverture: "Ouverture exceptionnelle", privatise: "Privatisé" };
+
+// ---------- Chargement ----------
+// full = false après une publication : le formulaire en cours de saisie est gardé, seul son aperçu est recalculé
+async function reload(full = true) {
+  today = parisToday();
+  try { data = (await A.load(PATH)) || empty(); } catch { data = empty(); }
+  data.habituels ||= []; data.exceptions ||= [];
+  if (editingId && !data.exceptions.some((e) => e.id === editingId)) editingId = null;
+  if (habEdit && !data.habituels.some((h) => h.id === habEdit.id)) habEdit = null;
+  renderRestos(); renderLists(); renderHab();
+  if (full || !form().querySelector("[data-preview]")) renderForm(editingId ? data.exceptions.find((e) => e.id === editingId) : null);
+  else updateForm();
+}
+addEventListener("triann:view", (e) => { if (e.detail === "ouvertures") reload(); });
+
+function renderRestos() {
+  $("[data-ov-restos]").innerHTML = RESTOS.map((r) => `<button type="button" data-slug="${esc(r.slug)}" aria-pressed="${r.slug === slug}">${esc(r.city)}</button>`).join("");
+}
+$("[data-ov-restos]").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-slug]"); if (!b) return;
+  slug = b.dataset.slug;
+  try { localStorage.setItem("triann-ouvertures-resto", slug); } catch { /* navigation privée */ }
+  habEdit = null;
+  renderRestos(); renderLists(); renderHab();
+  if (!editingId) renderForm(null);
+});
+
+// ---------- Publication ----------
+// op(fresh) modifie l'état frais du dépôt (rejoué tel quel en cas de conflit avec une autre publication)
+async function publishOp(message, op, button) {
+  const out = await A.publish(`Ouvertures : ${message}`, async (read) => {
+    const fresh = (await read(PATH)) || empty();
+    fresh.habituels ||= []; fresh.exceptions ||= [];
+    op(fresh);
+    const errs = validateOuvertures(fresh);
+    if (errs.length) throw Object.assign(new Error(errs.join("\n")), { userMessage: `Publication impossible : ${errs[0]}` });
+    return [{ path: PATH, json: fresh }];
+  }, { button });
+  if (out) await reload(false);
+  return out;
+}
+
+// =============================================================================================
+// Exceptions : formulaire
+// =============================================================================================
+let touchedTimes = false;
+
+function renderForm(exc) {
+  touchedTimes = !!exc;
+  editingId = exc?.id || null;
+  const kind = exc ? kindOf(exc) : "ferme";
+  const from = exc?.from || "", until = exc?.until || "";
+  const svc = exc?.service || "journee";
+  const h = exc?.hours || {};
+  const mode = (k) => (!exc || exc.type !== "horaires" || h[k] === undefined ? "usual" : h[k] === null ? "closed" : "open");
+  const kindOpt = (k, title, help) => `<label><input type="radio" name="ov-kind" value="${k}" ${kind === k ? "checked" : ""}><b>${title}</b><small>${help}</small></label>`;
+  const svcRow = (k, label) => `<div class="svc" data-svc="${k}"><b>${label}</b>
+      <select data-mode aria-label="${label}"><option value="usual">Comme d'habitude</option><option value="closed">Fermé</option><option value="open">Ouvert</option></select>
+      <div class="times"><input type="time" step="900" data-a aria-label="${label} : début" value="${esc((h[k] || DEFAULT[k])[0])}"> à <input type="time" step="900" data-b aria-label="${label} : fin" value="${esc((h[k] || DEFAULT[k])[1])}"></div></div>`;
+  const form = $("[data-ov-form]");
+  form.innerHTML = `
+    <h2>${exc ? "Modifier : " + esc(KIND_TITLE[kind].toLowerCase()) : "Fermeture, horaires modifiés, privatisation"}</h2>
+    <div class="kinds">
+      ${kindOpt("ferme", "Fermé", "Congés, jour férié, un service fermé")}
+      ${kindOpt("horaires", "Horaires modifiés", "Ouvert, mais à d'autres heures")}
+      ${kindOpt("ouverture", "Ouverture exceptionnelle", "Ouvrir un jour habituellement fermé (ex. un lundi)")}
+      ${kindOpt("privatise", "Privatisé", "Fermé au public pour un groupe")}
+    </div>
+    ${A.restaurantPicker("ov-restos", exc ? exc.etablissements : [slug])}
+    <div class="row" data-dates>
+      <label class="f"><span data-from-label>Du</span><input type="date" data-from value="${esc(from)}" min="${today}"></label>
+      <label class="f" data-until-wrap>Au (inclus)<input type="date" data-until value="${esc(until)}"></label>
+    </div>
+    <p class="note" data-ouv-help hidden>Une date à la fois : pour ouvrir plusieurs jours habituellement fermés, ajouter une ouverture exceptionnelle par jour.</p>
+    <fieldset class="picker" data-service><legend>Quel service ?</legend><div class="radios">
+      <label><input type="radio" name="ov-svc" value="journee" ${svc === "journee" ? "checked" : ""}> Toute la journée</label>
+      <label><input type="radio" name="ov-svc" value="midi" ${svc === "midi" ? "checked" : ""}> Le midi</label>
+      <label><input type="radio" name="ov-svc" value="soir" ${svc === "soir" ? "checked" : ""}> Le soir</label>
+    </div></fieldset>
+    <div class="card" style="background:var(--bg);padding:10px" data-hours>${svcRow("midi", "Midi")}${svcRow("soir", "Soir")}</div>
+    <p class="note warn" data-multi-help hidden></p>
+    <label class="f">Message sur le site (facultatif)<textarea data-msg rows="2" placeholder="Vide = texte automatique">${esc(exc?.message || "")}</textarea></label>
+    <label class="f">Message en anglais (facultatif)<textarea data-msg-en rows="2" placeholder="Vide = texte automatique en anglais">${esc(exc?.message_en || "")}</textarea></label>
+    <p class="muted">⚠️ Visible sur le site : ne pas y mettre de nom de client.</p>
+    <div data-preview></div>
+    <ul class="errors" data-errors role="alert"></ul>
+    <div class="actions">
+      <button class="btn primary" type="button" data-publish>Publier</button>
+      ${exc ? '<button class="btn" type="button" data-cancel>Annuler</button>' : ""}
+    </div>`;
+  for (const k of ["midi", "soir"]) form.querySelector(`[data-svc="${k}"] [data-mode]`).value = mode(k);
+  if (kind === "ouverture" && !exc) prefillTimes();
+  updateForm();
+}
+
+const form = () => $("[data-ov-form]");
+const kindNow = () => form().querySelector("input[name=ov-kind]:checked")?.value || "ferme";
+
+function pickedEtab() {
+  const picked = A.pickedRestaurants(form(), "ov-restos");
+  return picked.length && isAll(picked) ? ["tous"] : picked;
+}
+
+// Exception décrite par le formulaire (même si incomplète)
+function draft() {
+  const f = form();
+  const kind = kindNow();
+  const from = f.querySelector("[data-from]").value;
+  const until = kind === "ouverture" ? from : f.querySelector("[data-until]").value || from;
+  const e = { id: editingId || "", etablissements: pickedEtab(), from, until, type: kind === "ouverture" ? "horaires" : kind };
+  if (e.type === "horaires") {
+    e.hours = {};
+    for (const k of ["midi", "soir"]) {
+      const row = f.querySelector(`[data-svc="${k}"]`);
+      const m = row.querySelector("[data-mode]").value;
+      if (m === "closed") e.hours[k] = null;
+      else if (m === "open") e.hours[k] = [row.querySelector("[data-a]").value, row.querySelector("[data-b]").value];
+    }
+  } else e.service = f.querySelector("input[name=ov-svc]:checked")?.value || "journee";
+  e.message = f.querySelector("[data-msg]").value.trim();
+  e.message_en = f.querySelector("[data-msg-en]").value.trim();
+  return e;
+}
+
+// Données telles qu'elles seront après publication (l'exception modifiée garde sa place)
+function withDraft(e) {
+  const next = structuredClone(data);
+  const i = next.exceptions.findIndex((x) => x.id === editingId);
+  if (i >= 0) next.exceptions[i] = e; else next.exceptions.push(e);
+  return next;
+}
+
+// Horaires préremplis : ceux du restaurant ce jour-là, sinon ceux d'un autre jour de la semaine, sinon 12h–14h / 19h–22h
+function usualSlot(s, iso, k) {
+  const pick = (slots) => slots.find((x) => (k === "midi") === isLunch(x));
+  const day = iso && pick(baseHours(data, s, iso));
+  if (day) return day;
+  const week = weekHours(data, s, iso || today);
+  for (const d of DAY_ORDER) { const x = pick(week[d]); if (x) return x; }
+  return DEFAULT[k];
+}
+function prefillTimes() {
+  const f = form();
+  const kind = kindNow();
+  const s = slugsOf(pickedEtab())[0] || slug;
+  const from = f.querySelector("[data-from]").value;
+  const base = from ? baseHours(data, s, from) : [];
+  for (const k of ["midi", "soir"]) {
+    const row = f.querySelector(`[data-svc="${k}"]`);
+    const slot = usualSlot(s, from, k);
+    row.querySelector("[data-a]").value = slot[0];
+    row.querySelector("[data-b]").value = slot[1];
+    const usuallyOpen = base.some((x) => (k === "midi") === isLunch(x));
+    // Ouverture exceptionnelle : on ouvre les services habituellement fermés ; Horaires modifiés : on part des horaires du jour
+    row.querySelector("[data-mode]").value = kind === "ouverture" ? (usuallyOpen ? "usual" : "open") : (usuallyOpen || !from ? "open" : "usual");
+  }
+}
+
+function updateForm() {
+  const f = form();
+  const kind = kindNow();
+  const fromEl = f.querySelector("[data-from]"), untilEl = f.querySelector("[data-until]");
+  f.querySelector("[data-until-wrap]").hidden = kind === "ouverture";
+  f.querySelector("[data-from-label]").textContent = kind === "ouverture" ? "Le" : "Du";
+  untilEl.min = fromEl.value || today;
+  f.querySelector("[data-ouv-help]").hidden = kind !== "ouverture";
+  f.querySelector("[data-service]").hidden = !["ferme", "privatise"].includes(kind);
+  f.querySelector("[data-hours]").hidden = !["horaires", "ouverture"].includes(kind);
+  for (const row of f.querySelectorAll("[data-svc]")) row.querySelector(".times").hidden = row.querySelector("[data-mode]").value !== "open";
+  f.querySelector("[data-errors]").innerHTML = "";
+  renderPreview();
+}
+
+function renderPreview() {
+  const f = form();
+  const box = f.querySelector("[data-preview]");
+  const e = draft();
+  const help = f.querySelector("[data-multi-help]");
+  help.hidden = true;
+  if (!e.from || !e.etablissements.length) { box.innerHTML = `<p class="muted">Choisir le ou les restaurants et la date pour voir l'aperçu.</p>`; return; }
+  if (e.until < e.from) { box.innerHTML = ""; return; }
+  const next = withDraft(e);
+  const slugs = slugsOf(e.etablissements);
+  const n = daysBetween(e.from, e.until) + 1;
+  const shown = Math.min(n, 14);
+  let html = "";
+  // Résultat jour par jour : rend visibles les jours qui restent fermés
+  const stayClosed = new Map(); // jour -> services qui restent fermés
+  for (const s of slugs) {
+    const items = [];
+    for (let i = 0; i < shown; i++) {
+      const d = addDays(e.from, i);
+      const after = dayInfo(next, s, d), before = dayInfo(data, s, d);
+      const usualClosed = !baseHours(data, s, d).length;
+      let txt;
+      if (!after.slots.length && after.midi !== "privatise" && after.soir !== "privatise")
+        txt = usualClosed ? `<span class="usual">fermé (fermé habituellement)</span>` : `<span class="off">fermé</span>`;
+      else txt = ["midi", "soir"].map((k) => {
+        const slots = after.slots.filter((x) => (k === "midi") === isLunch(x));
+        if (after[k] === "privatise") return `${k} : <span class="off">privatisé</span>`;
+        if (!slots.length) return `${k} : <span class="${baseHours(data, s, d).some((x) => (k === "midi") === isLunch(x)) ? "off" : "usual"}">fermé</span>`;
+        return slots.map(slotText).join(" · ");
+      }).join(" · ");
+      if (e.type === "horaires" && n > 1) {
+        const ks = ["midi", "soir"].filter((k) => e.hours[k] && after[k] !== "ouvert" && !baseHours(data, s, d).some((x) => (k === "midi") === isLunch(x)));
+        if (ks.length) stayClosed.set(d, ks.length === 2 ? shortDay(d) : `${shortDay(d)} ${ks[0]}`);
+      }
+      const changed = JSON.stringify([after.slots, after.midi, after.soir]) !== JSON.stringify([before.slots, before.midi, before.soir]);
+      items.push(`<li class="${changed ? "changed" : ""}"><span>${esc(cap(shortDay(d)))}</span><span>${txt}</span></li>`);
+    }
+    if (n > shown) items.push(`<li><span></span><span class="muted">… et ${n - shown} autres jours</span></li>`);
+    html += `<p class="muted"><b>${esc(cityOf(s))}</b> après publication :</p><ul class="days">${items.join("")}</ul>`;
+  }
+  if (stayClosed.size) {
+    const list = [...stayClosed.values()];
+    help.hidden = false;
+    help.textContent = `Sur plusieurs jours, seuls les services habituellement ouverts changent d'horaires. Restent fermés comme d'habitude : ${(list.slice(0, 6).join(", ") + (list.length > 6 ? "…" : "")).replace(/\.$/, "")}. Pour ouvrir l'un de ces jours, publier ces horaires puis ajouter une « Ouverture exceptionnelle » pour ce jour-là.`;
+  }
+  if (e.type === "ferme") {
+    const b = bannerOf(e, next);
+    const cities = isAll(e.etablissements) ? "" : `<b>${esc(slugs.map(cityOf).join(", "))} :</b> `;
+    const when = b.showFrom <= today ? "dès la publication" : `à partir du ${esc(dayText(b.showFrom, "fr"))}`;
+    html = `<p class="muted"><b>Bandeau en haut du site</b> (visible ${when}, jusqu'au ${esc(dayText(b.until, "fr"))} inclus) :</p>
+      <p class="banner-prev">ℹ️ <span>${cities}${esc(b.message)}</span></p>
+      <p class="banner-prev" style="background:#5d7480">🇬🇧 <span>${cities}${esc(b.message_en)}</span></p>` + html;
+  } else {
+    html = `<p class="muted">Pas de bandeau. Sur la page du restaurant, rubrique « Horaires exceptionnels » :</p>
+      <p class="site-prev"><b>${esc(datesText(e))}</b> · ${esc(siteLabel(e))}${e.message ? `<small>${esc(e.message)}</small>` : ""}</p>` + html;
+  }
+  box.innerHTML = `<div class="card" style="background:var(--bg);padding:10px">${html}</div>`;
+}
+
+// Erreurs du formulaire, en clair
+function formErrors(e) {
+  const errs = [];
+  const kind = kindNow();
+  if (!e.etablissements.length) errs.push("Choisir au moins un restaurant.");
+  if (!e.from) errs.push(kind === "ouverture" ? "Choisir le jour à ouvrir." : "Choisir la date de début (« Du »).");
+  else if (e.until < e.from) errs.push("La date de fin (« Au ») est avant la date de début (« Du »).");
+  else if (e.until < today) errs.push("Ces dates sont déjà passées.");
+  if (e.type === "horaires") {
+    if (!Object.keys(e.hours).length) errs.push("Rien ne change : choisir « Fermé » ou « Ouvert » pour le midi ou le soir.");
+    if (kind === "ouverture" && !["midi", "soir"].some((k) => e.hours[k])) errs.push("Ouverture exceptionnelle : ouvrir au moins le midi ou le soir.");
+    for (const k of ["midi", "soir"]) if (e.hours[k] && e.hours[k].some((t) => !t)) errs.push(`${cap(k)} : indiquer l'heure de début et de fin.`);
+  }
+  if (errs.length) return errs;
+  // Règles de lib/ouvertures.js (heures, service midi/soir…) sans le préfixe technique
+  return validateOuvertures({ habituels: [], exceptions: [{ ...e, id: e.id || "nouvelle" }] }).map((m) => cap(m.replace(/^Exception « [^»]* » : /, "")) + ".");
+}
+
+function newId(e, list) {
+  const who = isAll(e.etablissements) ? "tous" : slugsOf(e.etablissements).join("-");
+  const base = `${e.from}-${who}-${kindOf(e)}`;
+  let id = base, i = 2;
+  while (list.some((x) => x.id === id)) id = `${base}-${i++}`;
+  return id;
+}
+
+root.addEventListener("input", (ev) => {
+  const f = form();
+  if (!f.contains(ev.target)) return;
+  if (ev.target.matches("[data-a],[data-b]")) touchedTimes = true;
+  if (ev.target.matches("[data-from]")) {
+    const u = f.querySelector("[data-until]");
+    if (!u.value || u.value < ev.target.value || u.dataset.auto === "1") { u.value = ev.target.value; u.dataset.auto = "1"; }
+  }
+  if (ev.target.matches("[data-until]")) ev.target.dataset.auto = "0";
+  updateForm();
+});
+root.addEventListener("change", (ev) => {
+  const f = form();
+  if (!f.contains(ev.target)) return;
+  if ((ev.target.matches("input[name=ov-kind]") || ev.target.matches("[data-from]") || ev.target.closest("[data-resto-picker]")) && !touchedTimes) prefillTimes();
+  if (ev.target.matches("input[name=ov-kind]") && ev.target.value === "ouverture") {
+    const u = f.querySelector("[data-until]"); u.value = f.querySelector("[data-from]").value; u.dataset.auto = "1";
+  }
+  updateForm();
+});
+
+root.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button"); if (!b || !root.contains(b)) return;
+  if (b.matches("[data-cancel]")) { renderForm(null); renderLists(); return; }
+  if (b.matches("[data-publish]")) {
+    const e = draft();
+    const errs = formErrors(e);
+    form().querySelector("[data-errors]").innerHTML = errs.map((m) => `<li>${esc(m)}</li>`).join("");
+    if (errs.length) return;
+    const editing = editingId;
+    if (!editing) e.id = newId(e, data.exceptions);
+    if (!e.message) e.message = ""; if (!e.message_en) e.message_en = "";
+    const out = await publishOp(`${commitText(e)} (${cap(citiesText(e.etablissements))})`, (fresh) => {
+      const i = fresh.exceptions.findIndex((x) => x.id === (editing || e.id));
+      if (i >= 0) fresh.exceptions[i] = e; else fresh.exceptions.push(e);
+    }, b);
+    if (out) { editingId = null; renderForm(null); renderLists(); }
+    return;
+  }
+  const li = b.closest("[data-exc]");
+  if (li) {
+    const exc = data.exceptions.find((x) => x.id === li.dataset.exc);
+    if (!exc) return;
+    if (b.matches("[data-edit]")) { renderForm(exc); renderLists(); form().scrollIntoView({ behavior: "smooth", block: "start" }); }
+    if (b.matches("[data-del]")) {
+      if (!confirm(`Supprimer « ${commitText(exc)} » (${citiesText(exc.etablissements)}) ?`)) return;
+      const out = await publishOp(`suppression de « ${commitText(exc)} » (${cap(citiesText(exc.etablissements))})`, (fresh) => {
+        fresh.exceptions = fresh.exceptions.filter((x) => x.id !== exc.id);
+      }, b);
+      if (out && editingId === exc.id) renderForm(null);
+    }
+  }
+});
+
+// =============================================================================================
+// Listes « À venir » / « Passées » (restaurant choisi)
+// =============================================================================================
+function renderLists() {
+  const mine = data.exceptions.filter((e) => slugsOf(e.etablissements).includes(slug));
+  const upcoming = mine.filter((e) => e.until >= today).sort((a, b) => a.from.localeCompare(b.from));
+  const past = mine.filter((e) => e.until < today).sort((a, b) => b.from.localeCompare(a.from)).slice(0, 40);
+  const item = (e, canEdit) => {
+    const k = kindOf(e);
+    const live = e.from <= today && e.until >= today;
+    return `<li data-exc="${esc(e.id)}" class="${e.id === editingId ? "editing" : ""}">
+      <span class="what"><b>${esc(datesText(e))}</b> · ${esc(k === "ouverture" ? "Ouverture exceptionnelle : " + siteLabel(e).replace(/^Horaires : /, "") : siteLabel(e))}</span>
+      <span class="meta">${esc(cap(citiesText(e.etablissements)))}${live ? " · en cours" : ""}${e.message ? ` · « ${esc(e.message)} »` : ""}</span>
+      <div class="actions">${canEdit ? '<button class="btn small" type="button" data-edit>Modifier</button>' : ""}<button class="btn small danger" type="button" data-del>Supprimer</button></div>
+    </li>`;
+  };
+  $("[data-ov-lists]").innerHTML = `
+    <h2>À venir · ${esc(cityOf(slug))}</h2>
+    ${upcoming.length ? `<ul class="list">${upcoming.map((e) => item(e, true)).join("")}</ul>` : `<p class="muted">Aucune fermeture ni horaire exceptionnel prévu.</p>`}
+    ${past.length ? `<details><summary>Passées (${past.length})</summary><ul class="list">${past.map((e) => item(e, false)).join("")}</ul></details>` : ""}`;
+}
+
+// =============================================================================================
+// Horaires habituels
+// =============================================================================================
+const concerns = (h, s) => (h.etablissements || []).includes(s) || (h.etablissements || []).includes("tous");
+// Entrée en vigueur à cette date pour ce restaurant (même règle que lib/ouvertures.js)
+function habAt(d, s, iso) {
+  let best = null;
+  for (const h of d.habituels) if (concerns(h, s) && !(h.from && h.from > iso) && (!best || (h.from || "") >= (best.from || ""))) best = h;
+  return best;
+}
+
+function renderHab() {
+  const box = $("[data-ov-hab]");
+  const current = habAt(data, slug, today);
+  const planned = data.habituels.filter((h) => concerns(h, slug) && h.from && h.from > today).sort((a, b) => a.from.localeCompare(b.from));
+  const editing = habEdit && data.habituels.find((h) => h.id === habEdit.id);
+  const week = editing ? weekHours(data, slug, editing.from) : weekHours(data, slug, today);
+  const one = (slots, k) => slots.find((x) => (k === "midi") === isLunch(x));
+  const extra = DAY_ORDER.some((d) => week[d].filter(isLunch).length > 1 || week[d].filter((x) => !isLunch(x)).length > 1);
+  const cell = (d, k) => {
+    const s = one(week[d], k);
+    const v = s || DEFAULT[k];
+    return `<div class="slot" data-day="${d}" data-k="${k}">
+      <label class="check"><input type="checkbox" data-on ${s ? "checked" : ""}> ${k === "midi" ? "Midi" : "Soir"}</label>
+      <span class="hrs"><input type="time" step="900" data-a value="${v[0]}" aria-label="${DAY_FR[d]} ${k} : début"> à
+      <input type="time" step="900" data-b value="${v[1]}" aria-label="${DAY_FR[d]} ${k} : fin"></span><span class="shut">fermé</span></div>`;
+  };
+  const mode = editing ? "from" : "now";
+  box.innerHTML = `
+    <h2>Horaires habituels · ${esc(cityOf(slug))}</h2>
+    <p class="muted">${editing ? `Horaires programmés à partir du <b>${esc(withYear(editing.from))}</b>.` : current?.from ? `En vigueur depuis le ${esc(withYear(current.from))}.` : "En vigueur aujourd'hui."}
+      Décocher un service pour le fermer chaque semaine (fermeture à minuit : fin à 00:00).</p>
+    ${extra ? `<p class="note warn">Certains jours ont plusieurs créneaux par service : seul le premier est modifiable ici.</p>` : ""}
+    <div class="week" data-week>
+      ${DAY_ORDER.map((d) => `<div class="day"><b>${DAY_FR[d]}</b>${cell(d, "midi")}${cell(d, "soir")}</div>`).join("")}
+    </div>
+    <fieldset class="picker"><legend>Ces horaires s'appliquent</legend><div class="radios" style="display:grid">
+      <label><input type="radio" name="ov-hab-when" value="now" ${mode === "now" ? "checked" : ""} ${editing ? "disabled" : ""}> Dès maintenant (remplacent les horaires actuels)</label>
+      <label><input type="radio" name="ov-hab-when" value="from" ${mode === "from" ? "checked" : ""}> À partir du <input type="date" data-hab-from min="${addDays(today, 1)}" value="${esc(editing?.from || "")}" style="width:auto"></label>
+    </div></fieldset>
+    <ul class="errors" data-hab-errors role="alert"></ul>
+    <div class="actions">
+      <button class="btn primary" type="button" data-hab-publish>${editing ? "Publier les horaires programmés" : "Publier les horaires"}</button>
+      ${editing ? '<button class="btn" type="button" data-hab-cancel>Revenir aux horaires actuels</button>' : ""}
+    </div>
+    ${planned.length ? `<h2 style="margin-top:6px">Nouveaux horaires programmés</h2><ul class="list">${planned.map((h) => `<li data-hab="${esc(h.id)}" class="${h.id === habEdit?.id ? "editing" : ""}">
+      <span class="what">À partir du <b>${esc(withYear(h.from))}</b></span>
+      <span class="meta">${esc(h.etablissements.includes("tous") || h.etablissements.length > 1 ? "Pour " + citiesText(h.etablissements) : cityOf(slug))}</span>
+      <div class="actions"><button class="btn small" type="button" data-hab-edit>Voir / modifier</button><button class="btn small danger" type="button" data-hab-del>Supprimer</button></div></li>`).join("")}</ul>` : ""}`;
+}
+
+function readWeek() {
+  const hours = {}, errs = [];
+  for (const d of DAY_ORDER) {
+    hours[d] = [];
+    for (const k of ["midi", "soir"]) {
+      const cell = $(`[data-week] [data-day="${d}"][data-k="${k}"]`);
+      if (!cell.querySelector("[data-on]").checked) continue;
+      const a = cell.querySelector("[data-a]").value, b = cell.querySelector("[data-b]").value;
+      if (!a || !b) { errs.push(`${DAY_FR[d]} ${k} : indiquer l'heure de début et de fin.`); continue; }
+      if ((b === "00:00" ? "24:00" : b) <= a) errs.push(`${DAY_FR[d]} ${k} : la fin (${b}) doit être après le début (${a}).`);
+      if (k === "midi" && a >= "16:00") errs.push(`${DAY_FR[d]} midi : doit commencer avant 16:00.`);
+      if (k === "soir" && a < "16:00") errs.push(`${DAY_FR[d]} soir : doit commencer à 16:00 ou après.`);
+      hours[d].push([a, b]);
+    }
+  }
+  return { hours, errs };
+}
+
+// Retire ce restaurant d'une entrée partagée (« tous » ou plusieurs restaurants) ; supprime l'entrée si elle devient vide
+function detach(fresh, entry, s) {
+  const rest = slugsOf(entry.etablissements).filter((x) => x !== s);
+  if (rest.length) entry.etablissements = rest;
+  else fresh.habituels = fresh.habituels.filter((h) => h !== entry);
+}
+// Écrit les horaires de ce restaurant à la date `from` (null = entrée en vigueur aujourd'hui)
+function putHours(fresh, s, from, hours) {
+  const target = from ? fresh.habituels.find((h) => concerns(h, s) && h.from === from) : habAt(fresh, s, today);
+  if (target && target.etablissements.length === 1 && target.etablissements[0] === s) { target.hours = hours; return; }
+  const at = from ?? target?.from ?? null;
+  if (target) detach(fresh, target, s);
+  let id = `${s}-${at || "base"}`, i = 2;
+  while (fresh.habituels.some((h) => h.id === id)) id = `${s}-${at || "base"}-${i++}`;
+  fresh.habituels.push({ id, etablissements: [s], from: at, hours });
+}
+
+$("[data-ov-hab]").addEventListener("change", (ev) => {
+  if (ev.target.matches("[data-hab-from]")) $("[data-ov-hab] input[value=from]").checked = true;
+});
+$("[data-ov-hab]").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button"); if (!b) return;
+  const s = slug;
+  if (b.matches("[data-hab-cancel]")) { habEdit = null; renderHab(); return; }
+  const li = b.closest("[data-hab]");
+  const entry = li && data.habituels.find((h) => h.id === li.dataset.hab);
+  if (b.matches("[data-hab-edit]") && entry) { habEdit = { id: entry.id }; renderHab(); $("[data-ov-hab]").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+  if (b.matches("[data-hab-del]") && entry) {
+    if (!confirm(`Supprimer les horaires prévus à partir du ${withYear(entry.from)} (${cityOf(s)}) ?`)) return;
+    const from = entry.from;
+    const out = await publishOp(`horaires du ${short(from)}/${from.slice(0, 4)} supprimés (${cityOf(s)})`, (fresh) => {
+      const e = fresh.habituels.find((h) => concerns(h, s) && h.from === from);
+      if (e) detach(fresh, e, s);
+    }, b);
+    if (out && habEdit?.id === entry.id) { habEdit = null; renderHab(); }
+    return;
+  }
+  if (!b.matches("[data-hab-publish]")) return;
+  const { hours, errs } = readWeek();
+  const when = $("[data-ov-hab] input[name=ov-hab-when]:checked")?.value || "now";
+  const from = when === "from" ? $("[data-hab-from]").value : null;
+  if (when === "from" && !from) errs.unshift("Choisir la date « À partir du ».");
+  else if (from && from <= today) errs.unshift("La date « À partir du » doit être après aujourd'hui (sinon choisir « Dès maintenant »).");
+  if (!DAY_ORDER.some((d) => hours[d].length)) errs.push("Aucun service ouvert dans la semaine : pour une fermeture, utiliser plutôt « Fermé » avec des dates.");
+  $("[data-hab-errors]").innerHTML = errs.map((m) => `<li>${esc(m)}</li>`).join("");
+  if (errs.length) return;
+  const old = habEdit && data.habituels.find((h) => h.id === habEdit.id);
+  const oldFrom = old?.from;
+  const msg = from ? `nouveaux horaires à partir du ${short(from)}/${from.slice(0, 4)} (${cityOf(s)})` : `horaires habituels modifiés (${cityOf(s)})`;
+  const out = await publishOp(msg, (fresh) => {
+    // Date des horaires programmés changée : l'ancienne entrée de ce restaurant disparaît
+    if (oldFrom && oldFrom !== from) { const e = fresh.habituels.find((h) => concerns(h, s) && h.from === oldFrom); if (e) detach(fresh, e, s); }
+    putHours(fresh, s, from, hours);
+  }, b);
+  if (out) { habEdit = null; renderHab(); }
+});
+</script>
+{% endraw %}
