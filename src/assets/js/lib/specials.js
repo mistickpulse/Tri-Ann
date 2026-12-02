@@ -39,6 +39,9 @@ export function replacementCandidates(list, draft, iso) {
   );
 }
 
+// Id du plat d'origine d'un morceau de fiche coupée (« <id>--<date>[-n] », même coupé plusieurs fois)
+export const baseId = (id) => String(id).replace(/(--\d{4}-\d{2}-\d{2}(-\d+)?)+$/, "");
+
 // Id libre : « <id>--<date> », puis « -2 », « -3 »… si la même fiche est coupée deux fois le même jour
 function freeId(base, ...lists) {
   const taken = new Set(lists.flat().map((s) => s.id));
@@ -48,19 +51,33 @@ function freeId(base, ...lists) {
 }
 
 const earliest = (a, b) => (a && b ? (a < b ? a : b) : a || b);
+// Fin d'une fiche remplacée quand sa remplaçante commence le lendemain de « end »
+const handover = (s, end) => {
+  const to = earliest(s.untilBefore, end);
+  return s.from && to < s.from ? s.from : to;
+};
 
 // Nouvelle liste après publication du brouillon. Une fiche remplacée dans tous ses restaurants
 // s'arrête la veille ; remplacée seulement dans certains, elle est « coupée » : la fiche garde
 // les autres restaurants et une copie limitée aux restaurants communs reçoit la date de fin.
+// Les fiches arrêtées gardent « replacedBy » (id de la remplaçante) : si l'on décale ensuite le début
+// de la remplaçante, leur fin suit (pas de jours sans spéciale, ni de jours avec les deux).
 export function applyPublish(list, draft, replacedIds = []) {
   const mine = restaurantsOf(draft);
   const end = replacedIds.length && draft.from ? addDays(draft.from, -1) : null;
+  const before = list.find((s) => s.id === draft.id);
+  const shift = before?.from && draft.from && before.from !== draft.from
+    ? { from: addDays(before.from, -1), to: addDays(draft.from, -1) }
+    : null;
   const out = [];
-  for (const s of list) {
+  for (let s of list) {
     if (s.id === draft.id) {
       out.push({ ...draft });
       continue;
     }
+    // Fin posée par la remplaçante (et pas retouchée depuis) : elle suit le nouveau début, sans passer avant le sien
+    // (sans dépasser la fin qu'elle avait avant d'être remplacée, ni passer avant son début)
+    if (shift && s.replacedBy === draft.id && s.until === handover(s, shift.from)) s = { ...s, until: handover(s, shift.to) };
     if (!end || !replacedIds.includes(s.id)) {
       out.push(s);
       continue;
@@ -71,19 +88,51 @@ export function applyPublish(list, draft, replacedIds = []) {
     if (!common.length) {
       out.push(s);
     } else if (!others.length) {
-      out.push({ ...s, until: earliest(s.until, end) });
+      out.push({ ...s, until: earliest(s.until, end), replacedBy: draft.id, untilBefore: s.untilBefore !== undefined && s.replacedBy ? s.untilBefore : s.until ?? null });
     } else {
       out.push({ ...s, etablissements: others });
-      out.push({ ...s, id: freeId(`${s.id}--${draft.from}`, list, out), etablissements: common, until: earliest(s.until, end) });
+      out.push({ ...s, id: freeId(`${baseId(s.id)}--${draft.from}`, list, out), etablissements: common, until: earliest(s.until, end), replacedBy: draft.id, untilBefore: s.untilBefore !== undefined && s.replacedBy ? s.untilBefore : s.until ?? null });
     }
   }
   if (!list.some((s) => s.id === draft.id)) out.push({ ...draft });
   return out;
 }
 
+// « Retirer de la carte » : fin = hier (une fiche pas encore commencée garde des dates valides : début = fin = hier).
+// Les fiches qu'elle remplaçait (fin posée par elle, pas retouchée) retrouvent la fin qu'elles avaient avant.
+export function withdraw(list, id, iso) {
+  const target = list.find((s) => s.id === id);
+  if (!target) return list;
+  const yesterday = addDays(iso, -1);
+  const handedOver = target.from ? addDays(target.from, -1) : null;
+  return list.map((s) => {
+    if (s.id === id) return { ...s, until: yesterday, from: s.from && s.from > yesterday ? yesterday : s.from };
+    if (s.replacedBy !== id || !handedOver || s.until !== handover(s, handedOver)) return s;
+    const { replacedBy, untilBefore, ...rest } = s;
+    return { ...rest, until: untilBefore ?? null };
+  });
+}
+
+// Le contenu d'un plat (nom, texte, prix, photo, allergènes) est le même dans tous les morceaux d'une fiche coupée :
+// après modification de l'un d'eux, on le recopie dans les autres (dates et restaurants restent propres à chaque morceau).
+const CONTENT = ["type", "name", "description", "description_en", "price", "image", "allergens", "allergensInferred", "tags"];
+export function syncPieces(list, id) {
+  const src = list.find((s) => s.id === id);
+  if (!src) return list;
+  const key = baseId(id);
+  return list.map((s) => {
+    if (s.id === id || baseId(s.id) !== key) return s;
+    const out = { ...s };
+    for (const k of CONTENT) {
+      if (k in src) out[k] = src[k];
+      else delete out[k];
+    }
+    return out;
+  });
+}
+
 // Pour un affichage tous restaurants confondus (carte, catalogue) : les morceaux d'une fiche coupée
 // (« <id>--<date> ») redeviennent un seul plat, servi dans les restaurants où un morceau est visible ce jour-là.
-const baseId = (id) => String(id).replace(/--\d{4}-\d{2}-\d{2}(-\d+)?$/, "");
 
 export function mergeCuts(list, iso) {
   const groups = new Map();
@@ -106,6 +155,44 @@ export function mergeCuts(list, iso) {
       until: untils.includes(null) ? null : untils.sort().at(-1),
     };
   });
+}
+
+// Archives de l'espace équipe : une entrée par plat (les morceaux d'une fiche coupée sont regroupés),
+// dès qu'un morceau est terminé ; la plus récemment arrêtée d'abord.
+// { id, special (fiche d'origine si elle existe), restaurants (où elle est terminée), stillServed, until }
+const inOrder = (slugs) => ALL_SLUGS.filter((r) => slugs.includes(r));
+
+export function archiveGroups(list, iso) {
+  const groups = new Map();
+  for (const s of list) {
+    const key = baseId(s.id);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(s);
+  }
+  const out = [];
+  for (const [id, parts] of groups) {
+    const done = parts.filter((s) => status(s, iso) === "archive");
+    if (!done.length) continue;
+    const live = parts.filter((s) => status(s, iso) !== "archive");
+    out.push({
+      id,
+      special: parts.find((s) => s.id === id) || done[0],
+      restaurants: inOrder(done.flatMap(restaurantsOf)),
+      stillServed: inOrder(live.flatMap(restaurantsOf)),
+      until: done.map((s) => s.until).sort().at(-1),
+    });
+  }
+  return out.sort((a, b) => b.until.localeCompare(a.until));
+}
+
+// Id d'une nouvelle fiche (création, « Remettre à la carte ») : le nom, puis nom-date s'il est pris, puis -2, -3…
+export function newSpecialId(list, name, date) {
+  const taken = new Set(list.flatMap((s) => [s.id, baseId(s.id)])); // pas de mélange avec les morceaux d'une fiche coupée
+  const slug = slugify(name) || "speciale";
+  if (!taken.has(slug) && slug !== "speciale") return slug;
+  let id = `${slug}-${date}`;
+  for (let n = 2; taken.has(id); n++) id = `${slug}-${date}-${n}`;
+  return id;
 }
 
 const TYPES = Object.keys(DEFAULT_PRICES);

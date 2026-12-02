@@ -1,12 +1,429 @@
 {#- Vue « Spéciales » de l'espace équipe, incluse dans src/admin/outil.njk (chiffrée avec lui).
-    À remplacer par la vraie vue (plan docs/superpowers/plans/2026-12-02-espace-equipe-contenus.md, tâche 10).
-    Contrat : un <main class="view-specialites"> (affiché seulement quand l'onglet est choisi), et le socle
-    window.TriAnnAdmin de admin-publier.njk (load, publish, compressImage, toast, restaurantPicker…),
-    prêt pour tout <script type="module"> placé ici ; l'événement « triann:view » (detail = "specialites") signale l'ouverture de l'onglet
-    (aussi au chargement de la page quand cet onglet était le dernier ouvert). -#}
-<main class="view-specialites">
-  <section class="card soon">
-    <h2>Spéciales</h2>
-    <p class="muted">Bientôt : cette page permettra de modifier le site directement.</p>
+    Tableau « En ce moment / À venir » par restaurant, formulaire (création, modification, « Remettre à la carte »),
+    bloc « Remplace », aperçu, archives, « Retirer de la carte ». Logique : src/assets/js/lib/specials.js.
+    Publie src/_data/specialites.json (+ la photo dans src/assets/img/speciales/) via window.TriAnnAdmin (admin-publier.njk). -#}
+<style>
+  .view-specialites .sp-wide { grid-column: 1 / -1; }
+  .sp-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .sp-head h2 { margin-right: auto; }
+  .sp-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+  .sp-resto { border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); padding: 10px; display: grid; gap: 8px; align-content: start; }
+  .sp-resto h3 { margin: 0; font: 700 .98rem "Playfair Display", serif; }
+  .sp-cell { display: grid; gap: 4px; }
+  .sp-cell > b { font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .sp-chip { display: grid; grid-template-columns: 40px 1fr; gap: 2px 8px; align-items: center; width: 100%; text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 9px; padding: 5px 8px 5px 5px; cursor: pointer; }
+  .sp-chip:hover, .sp-chip[aria-current="true"] { border-color: var(--accent); }
+  .sp-chip img, .sp-chip .noimg { grid-row: 1 / span 2; width: 40px; height: 40px; border-radius: 6px; object-fit: cover; background: var(--bg); }
+  .sp-chip span { font-weight: 650; font-size: .9rem; line-height: 1.25; }
+  .sp-chip small { color: var(--muted); font-size: .76rem; }
+  .sp-chip.later { border-style: dashed; }
+  .sp-chip.later small { color: var(--accent); }
+  .sp-none { color: var(--muted); font-size: .85rem; margin: 0; }
+  .sp-mode { font-size: .85rem; color: var(--accent); font-weight: 600; margin: 0; }
+  .sp-photo { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .sp-photo img { width: 96px; height: 72px; object-fit: cover; border-radius: 8px; background: var(--bg); }
+  .sp-photo input[type=file] { flex: 1; min-width: 180px; }
+  .sp-replace { border: 1px dashed var(--accent); border-radius: 10px; padding: 8px 10px; display: grid; gap: 6px; margin: 0; }
+  .sp-replace legend { font-size: .82rem; color: var(--accent); font-weight: 700; padding: 0 4px; }
+  .sp-replace label { display: flex; gap: 8px; align-items: flex-start; font-size: .9rem; }
+  .sp-replace input { width: 18px; height: 18px; flex: none; margin-top: .15em; }
+  .sp-replace small { color: var(--muted); }
+  .sp-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sp-errs { margin: 0; padding: 8px 10px 8px 28px; border: 1px solid var(--ko); border-radius: 10px; color: var(--ko); font-size: .9rem; }
+  .sp-errs[hidden], .sp-replace[hidden] { display: none; }
+  /* Aperçu : proche de la carte « spéciale » du site (fond clair) */
+  .sp-card { max-width: 380px; margin: 0 auto; background: #fbf8f3; color: #2a211b; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  .sp-card img, .sp-card .noimg { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #e9e1d6; }
+  .sp-card .body { padding: 16px 18px 20px; }
+  .sp-card .tag { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #4f6875; background: #e3ebef; padding: 4px 10px; border-radius: 999px; margin-bottom: 8px; }
+  .sp-card h3 { margin: 0 0 6px; font: 700 1.3rem "Playfair Display", serif; }
+  .sp-card p { margin: 0 0 .6em; color: #6b625b; font-size: .92rem; }
+  .sp-card .price { font: 700 1.2rem "Playfair Display", serif; color: #4f6875; margin: 0; }
+  .sp-card .where { border-top: 1px solid #e4dbcf; margin-top: 10px; padding-top: 8px; font-size: .8rem; }
+  .sp-archives { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+  .sp-archives li { display: grid; grid-template-columns: 64px 1fr; gap: 4px 10px; align-items: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 6px; }
+  .sp-archives img, .sp-archives .noimg { grid-row: 1 / span 3; width: 64px; height: 64px; object-fit: cover; border-radius: 8px; background: var(--bg); }
+  .sp-archives b { font-size: .92rem; }
+  .sp-archives small { color: var(--muted); font-size: .78rem; }
+  .sp-archives .btn { justify-self: start; }
+  @media (max-width: 700px) {
+    /* iPhone : pas de zoom automatique dans les champs */
+    .view-specialites :is(input, select, textarea) { font-size: 16px; }
+    .view-specialites .row { grid-template-columns: 1fr; }
+    .view-specialites .row.keep { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+
+<main class="view-specialites" data-sp>
+  <section class="card sp-wide">
+    <div class="sp-head">
+      <h2>En ce moment et à venir</h2>
+      <button class="btn small primary" type="button" data-sp-new>+ Nouvelle spéciale</button>
+    </div>
+    <p class="muted">Touchez une spéciale pour la modifier. En pointillés : programmée, pas encore sur le site.</p>
+    <div class="sp-board" data-sp-board><p class="sp-none">Chargement…</p></div>
+  </section>
+
+  <form class="editor" data-sp-form novalidate>
+    <section class="card">
+      <h2 data-sp-title>Nouvelle spéciale</h2>
+      <p class="sp-mode" data-sp-mode hidden></p>
+      <div class="row keep">
+        <label class="f">Type
+          <select data-k="type">
+            <option value="salee">Galette salée</option>
+            <option value="sucree">Crêpe sucrée</option>
+            <option value="cocktail">Cocktail</option>
+          </select>
+        </label>
+        <label class="f">Prix (€)
+          <input data-k="price" type="text" inputmode="decimal" autocomplete="off">
+        </label>
+      </div>
+      <label class="f">Nom (visible sur le site)
+        <input data-k="name" type="text" maxlength="80" placeholder="La Potimarron" autocomplete="off">
+      </label>
+      <label class="f">Description (visible sur le site)
+        <textarea data-k="description" rows="3" placeholder="Galette de sarrasin, …"></textarea>
+      </label>
+      <label class="f">Description en anglais (facultatif)
+        <textarea data-k="description_en" rows="2" placeholder="Si vide : le site anglais montre le texte français"></textarea>
+      </label>
+      <div class="f">
+        <span class="muted">Photo</span>
+        <div class="sp-photo">
+          <img data-sp-photo alt="" hidden onerror="this.dataset.ko = this.src; this.hidden = true">
+          <input type="file" accept="image/*" data-sp-file>
+          <button class="btn small danger" type="button" data-sp-nophoto hidden>Sans photo</button>
+        </div>
+      </div>
+      <div data-sp-restos></div>
+      <div class="row keep">
+        <label class="f">À partir du
+          <input data-k="from" type="date">
+        </label>
+        <label class="f">Jusqu'au (facultatif)
+          <input data-k="until" type="date">
+        </label>
+      </div>
+      <fieldset class="sp-replace" data-sp-replace hidden></fieldset>
+      <div data-sp-allergens></div>
+      <label class="check"><input type="checkbox" data-k="noAllergen"> Aucun des 14 allergènes (si rien n'est coché ci-dessus et que cette case est vide : « allergènes non renseignés »)</label>
+      <ul class="sp-errs" data-sp-errs role="alert" hidden></ul>
+      <div class="sp-actions">
+        <button class="btn primary" type="submit" data-sp-publish>Publier</button>
+        <button class="btn" type="button" data-sp-cancel hidden>Annuler</button>
+        <button class="btn danger" type="button" data-sp-remove hidden>Retirer de la carte</button>
+      </div>
+    </section>
+  </form>
+
+  <div class="preview-wrap">
+    <p class="help">Aperçu (comme sur le site)</p>
+    <div data-sp-preview></div>
+  </div>
+
+  <section class="card sp-wide">
+    <h2>Archives</h2>
+    <p class="muted">Spéciales terminées. « Remettre à la carte » prépare une nouvelle fiche, à partir de demain.</p>
+    <ul class="sp-archives" data-sp-archives></ul>
   </section>
 </main>
+
+<script type="module">
+import { addDays, parisToday } from "/assets/js/lib/dates.js";
+import {
+  DEFAULT_PRICES, ALL_SLUGS, priceOf, status, currentFor, upcomingFor, replacementCandidates,
+  applyPublish, validateSpecial, restaurantsOf, archiveGroups, newSpecialId, withdraw, syncPieces,
+} from "/assets/js/lib/specials.js";
+
+const PATH = "src/_data/specialites.json";
+const TYPES = { salee: "Galette salée", sucree: "Crêpe sucrée", cocktail: "Cocktail" };
+const root = document.querySelector("[data-sp]");
+const form = root.querySelector("[data-sp-form]");
+const $ = (s) => root.querySelector(s);
+const field = (k) => form.querySelector(`[data-k="${k}"]`);
+
+let A;                    // window.TriAnnAdmin (socle)
+let list = [];            // specialites.json → specialites
+let editing = null;       // fiche modifiée (null = nouvelle)
+let photo = null;         // { base64, dataUrl } : nouvelle photo choisie
+let image = null;         // chemin de la photo actuelle (fiche modifiée ou remise à la carte)
+let choices = new Map();  // remplacement : id → coché ou non (choix du directeur)
+let loaded = false;
+const localImages = new Map(); // mode essai : les photos ne sont pas enregistrées, on garde l'aperçu ici
+
+const today = () => parisToday();
+const euro = (n) => n == null ? "" : n.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+const day = (iso, long) => new Date(iso + "T12:00:00Z").toLocaleDateString("fr-FR", { day: "numeric", month: long ? "long" : "short", ...(long ? { year: "numeric" } : {}), timeZone: "UTC" });
+const city = (slug) => A.restaurants.find((r) => r.slug === slug)?.city || slug;
+const cities = (slugs) => slugs.length === ALL_SLUGS.length ? "les 3 restaurants" : slugs.map(city).join(", ");
+const src = (path) => (path && localImages.get(path)) || path;
+const img = (path, alt = "") => path ? `<img src="${A.esc(src(path))}" alt="${A.esc(alt)}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'noimg'}))">` : `<span class="noimg"></span>`;
+
+// ---------- Lecture ----------
+async function refresh() {
+  try {
+    const data = await A.load(PATH);
+    list = data?.specialites || [];
+  } catch { list = []; }
+  renderBoard();
+  renderArchives();
+  if (!loaded) { loaded = true; startNew(); } else update();
+}
+
+// ---------- Tableau « En ce moment / À venir » ----------
+function chip(s, later) {
+  const when = later ? `à partir du ${day(s.from)}` : s.until ? `jusqu'au ${day(s.until)}` : "en cours";
+  return `<button type="button" class="sp-chip${later ? " later" : ""}" data-edit="${A.esc(s.id)}"${editing?.id === s.id ? ' aria-current="true"' : ""}>${img(s.image)}<span>${A.esc(s.name)}</span><small>${A.esc(when)}</small></button>`;
+}
+function renderBoard() {
+  const t = today();
+  $("[data-sp-board]").innerHTML = A.restaurants.map((r) => `
+    <div class="sp-resto"><h3>${A.esc(r.city)}</h3>
+      ${Object.entries(TYPES).map(([type, label]) => {
+        const now = currentFor(list, r.slug, t).filter((s) => s.type === type);
+        const next = upcomingFor(list, r.slug, t).filter((s) => s.type === type).sort((a, b) => a.from.localeCompare(b.from));
+        return `<div class="sp-cell"><b>${label}</b>${now.map((s) => chip(s, false)).join("") || `<p class="sp-none">Aucune en ce moment</p>`}${next.map((s) => chip(s, true)).join("")}</div>`;
+      }).join("")}
+    </div>`).join("");
+}
+
+// ---------- Archives (une entrée par plat, même coupé entre restaurants) ----------
+function renderArchives() {
+  const groups = archiveGroups(list, today());
+  $("[data-sp-archives]").innerHTML = groups.map((g) => `
+    <li>${img(g.special.image, g.special.name)}
+      <b>${A.esc(g.special.name)}</b>
+      <small>${A.esc(TYPES[g.special.type] || "")} · ${A.esc(cities(g.restaurants))} · jusqu'au ${day(g.until)}${g.stillServed.length ? ` · encore servie à ${A.esc(cities(g.stillServed))}` : ""}</small>
+      <button class="btn small" type="button" data-again="${A.esc(g.id)}">Remettre à la carte</button>
+    </li>`).join("") || `<li class="sp-none">Aucune archive.</li>`;
+}
+
+// ---------- Formulaire ----------
+function fill(s, mode) {
+  for (const k of ["type", "name", "description", "description_en", "from", "until"]) field(k).value = s[k] || "";
+  field("price").value = typeof s.price === "number" ? String(s.price).replace(".", ",") : "";
+  image = s.image || null;
+  photo = null;
+  form.querySelector("[data-sp-file]").value = "";
+  $("[data-sp-restos]").innerHTML = A.restaurantPicker("sp-resto", s.etablissements || [], "Restaurants");
+  $("[data-sp-allergens]").innerHTML = A.allergenPicker("sp-allergen", s.allergens || [], "Allergènes");
+  field("noAllergen").checked = Array.isArray(s.allergens) && !s.allergens.length;
+  choices = new Map();
+  $("[data-sp-errs]").hidden = true;
+  $("[data-sp-title]").textContent = mode === "edit" ? `Modifier : ${s.name}` : mode === "again" ? `Remettre à la carte : ${s.name}` : "Nouvelle spéciale";
+  const st = mode === "edit" ? status(s, today()) : null;
+  $("[data-sp-mode]").hidden = mode !== "edit";
+  $("[data-sp-mode]").textContent = st === "en-cours" ? `Sur le site en ce moment · ${cities(restaurantsOf(s))}` : st === "a-venir" ? `Programmée à partir du ${day(s.from, true)}` : st === "archive" ? "Terminée (archives)" : "";
+  $("[data-sp-cancel]").hidden = mode === "new";
+  $("[data-sp-remove]").hidden = mode !== "edit" || st === "archive";
+  update();
+}
+function startNew() {
+  editing = null;
+  fill({ type: "salee", etablissements: [], from: addDays(today(), 1), allergens: null }, "new");
+  renderBoard();
+}
+function startEdit(id) {
+  const s = list.find((x) => x.id === id);
+  if (!s) return;
+  editing = s;
+  fill(s, "edit");
+  renderBoard();
+  form.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+function startAgain(id) {
+  const g = archiveGroups(list, today()).find((x) => x.id === id);
+  if (!g) return;
+  editing = null;
+  const { id: _id, replacedBy, ...rest } = g.special;
+  fill({ ...rest, etablissements: g.restaurants, from: addDays(today(), 1), until: null }, "again");
+  renderBoard();
+  form.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// Fiche telle que saisie (id provisoire pour une nouvelle : recalculé sur l'état frais à la publication)
+function readForm() {
+  const raw = field("price").value.trim().replace(",", ".").replace(/\s|€/g, "");
+  const price = raw === "" ? null : Number(raw);
+  const picked = A.pickedRestaurants(form, "sp-resto");
+  const allergens = A.pickedAllergens(form, "sp-allergen");
+  const s = {
+    ...(editing || {}),
+    id: editing?.id || "nouvelle",
+    type: field("type").value,
+    name: field("name").value.trim(),
+    description: field("description").value.trim(),
+    description_en: field("description_en").value.trim(),
+    price: raw === "" ? null : Number.isFinite(price) ? Math.round(price * 100) / 100 : raw,
+    image: image,
+    allergens: allergens.length ? allergens : field("noAllergen").checked ? [] : null,
+    etablissements: picked.length === ALL_SLUGS.length ? ["tous"] : picked,
+    from: field("from").value || null,
+    until: field("until").value || null,
+  };
+  if (editing && JSON.stringify(s.allergens) !== JSON.stringify(editing.allergens)) delete s.allergensInferred;
+  return s;
+}
+
+function update() {
+  const s = readForm();
+  field("price").placeholder = `Défaut ${euro(DEFAULT_PRICES[s.type])}`;
+  renderReplace(s);
+  renderPreview(s);
+  const pv = $("[data-sp-photo]");
+  if (photo) pv.src = photo.dataUrl; else if (image) pv.src = new URL(src(image), location.href).href;
+  pv.hidden = !(photo || image) || pv.dataset.ko === pv.src; // photo introuvable (ex. essai rechargé) : pas d'icône cassée
+  $("[data-sp-nophoto]").hidden = !(photo || image);
+}
+
+function renderReplace(s) {
+  const box = $("[data-sp-replace]");
+  const t = today();
+  const already = editing ? list.filter((x) => x.replacedBy === editing.id && x.until && x.until >= addDays(t, -1)) : [];
+  const cands = s.from ? replacementCandidates(list, s, t).filter((x) => x.replacedBy !== s.id) : [];
+  if (!cands.length && !already.length) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  // À la création : cochées par défaut (la nouvelle prend leur place). En modification : décochées.
+  const def = !editing;
+  const followNote = editing && editing.from !== s.from && already.length
+    ? ` ${already.length > 1 ? "Leur" : "Son"} dernier jour suivra la nouvelle date : ${s.from ? day(addDays(s.from, -1), true) : "?"}.` : "";
+  box.innerHTML = `<legend>Remplace</legend>
+    ${cands.map((c) => {
+      const on = choices.has(c.id) ? choices.get(c.id) : def;
+      const common = restaurantsOf(c).filter((r) => restaurantsOf(s).includes(r));
+      const keep = restaurantsOf(c).filter((r) => !common.includes(r));
+      return `<label><input type="checkbox" data-replace="${A.esc(c.id)}" ${on ? "checked" : ""}>
+        <span><b>${A.esc(c.name)}</b> à ${A.esc(cities(common))}
+        <small><br>${s.from ? `dernier jour : ${day(addDays(s.from, -1), true)}` : ""}${keep.length ? ` · reste servie à ${A.esc(cities(keep))}` : ""}</small></span></label>`;
+    }).join("")}
+    ${cands.length ? `<small>Décocher pour garder les deux en même temps.</small>` : ""}
+    ${already.length ? `<small>Déjà remplacée${already.length > 1 ? "s" : ""} par celle-ci : ${already.map((x) => `${A.esc(x.name)} (${A.esc(cities(restaurantsOf(x)))})`).join(", ")}.${followNote}</small>` : ""}`;
+}
+
+function renderPreview(s) {
+  const pic = photo ? photo.dataUrl : src(s.image);
+  const price = priceOf({ ...s, price: typeof s.price === "number" ? s.price : null });
+  const restos = restaurantsOf(s);
+  $("[data-sp-preview]").innerHTML = `<article class="sp-card">
+    ${pic ? `<img src="${A.esc(pic)}" alt="">` : `<span class="noimg"></span>`}
+    <div class="body">
+      <span class="tag">${A.esc({ salee: "Galette salée", sucree: "Crêpe sucrée", cocktail: "Cocktail" }[s.type] || "")}</span>
+      <h3>${A.esc(s.name || "Nom de la spéciale")}</h3>
+      <p>${A.esc(s.description || "Description…")}</p>
+      ${price ? `<p class="price">${euro(price)}</p>` : ""}
+      <p class="where">${restos.length ? A.esc(cities(restos)) : "Aucun restaurant choisi"} · ${s.from ? `à partir du ${day(s.from, true)}` : "date de début ?"}${s.until ? ` · jusqu'au ${day(s.until, true)}` : ""}</p>
+    </div>
+  </article>`;
+}
+
+function showErrors(errors) {
+  const ul = $("[data-sp-errs]");
+  ul.innerHTML = errors.map((e) => `<li>${A.esc(e)}</li>`).join("");
+  ul.hidden = !errors.length;
+  if (errors.length) ul.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+// ---------- Publier ----------
+// La fiche modifiée doit être restée telle qu'on l'a ouverte (sinon on écraserait la publication d'un autre directeur)
+const same = (a, b) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+const changedElsewhere = () => Object.assign(new Error("fiche modifiée entre-temps"), {
+  userMessage: "Cette spéciale vient d'être modifiée par quelqu'un d'autre : recharger la page, puis refaire la modification.",
+});
+async function publishForm(button) {
+  const s = readForm();
+  let errors = validateSpecial(s, ALL_SLUGS);
+  if (typeof s.price === "string" || (typeof s.price === "number" && !(s.price > 0)))
+    errors = errors.filter((e) => !e.startsWith("Le prix")).concat("Le prix doit être un nombre positif (ex. 15,90), ou vide pour le prix par défaut.");
+  if (!editing && s.until && s.until < today()) errors.push("La date de fin est déjà passée.");
+  showErrors([...new Set(errors)]);
+  if (errors.length) return;
+  const replaced = [...form.querySelectorAll("[data-replace]:checked")].map((i) => i.dataset.replace);
+  const isNew = !editing;
+  const editing0 = editing;
+  const pic = photo;
+  let final = null;
+  const out = await A.publish(`Spéciale : ${s.name} (${cities(restaurantsOf(s))})`, async (read) => {
+    const data = (await read(PATH)) || { specialites: [] };
+    const fresh = data.specialites || [];
+    const draft = { ...s };
+    if (isNew) draft.id = newSpecialId(fresh, s.name, s.from);
+    else if (!same(fresh.find((x) => x.id === draft.id), editing0)) throw changedElsewhere();
+    const files = [];
+    if (pic) {
+      // Nouveau nom si la fiche avait déjà cette photo : le navigateur des clients ne garde pas l'ancienne en cache
+      let file = `${draft.id}.jpg`;
+      if (draft.image === `/assets/img/speciales/${file}`) file = `${draft.id}-${today()}.jpg`;
+      draft.image = `/assets/img/speciales/${file}`;
+      files.push({ path: `src/assets/img/speciales/${file}`, base64: pic.base64 });
+    }
+    final = draft;
+    const next = applyPublish(fresh, draft, replaced.filter((id) => fresh.some((x) => x.id === id)));
+    return [{ path: PATH, json: { ...data, specialites: syncPieces(next, draft.id) } }, ...files];
+  }, { button });
+  if (!out) return;
+  if (pic && final) localImages.set(final.image, pic.dataUrl);
+  editing = null;
+  loaded = false; // repart sur une fiche neuve
+  await refresh();
+}
+
+async function removeCurrent(button) {
+  const s = editing;
+  if (!s) return;
+  const where = cities(restaurantsOf(s));
+  if (!confirm(`Retirer « ${s.name} » de la carte (${where}) dès aujourd'hui ? Elle passera dans les archives.`)) return;
+  const out = await A.publish(`Spéciale retirée : ${s.name} (${where})`, async (read) => {
+    const data = (await read(PATH)) || { specialites: [] };
+    const fresh = data.specialites || [];
+    if (!same(fresh.find((x) => x.id === s.id), s)) throw changedElsewhere();
+    return [{ path: PATH, json: { ...data, specialites: withdraw(fresh, s.id, today()) } }];
+  }, { button });
+  if (!out) return;
+  editing = null;
+  loaded = false;
+  await refresh();
+}
+
+// ---------- Événements ----------
+function wire() {
+  form.addEventListener("input", () => setTimeout(update));
+  form.addEventListener("change", (e) => {
+    if (e.target.matches("[data-replace]")) { choices.set(e.target.dataset.replace, e.target.checked); return; }
+    if (e.target.matches("[name='sp-allergen']") && e.target.checked) field("noAllergen").checked = false;
+    if (e.target.matches("[data-k='noAllergen']") && e.target.checked) form.querySelectorAll("[name='sp-allergen']").forEach((i) => (i.checked = false));
+    setTimeout(update); // après le socle (case « Les 3 »)
+  });
+  form.querySelector("[data-sp-file]").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      photo = await A.compressImage(file);
+      update();
+    } catch (err) {
+      e.target.value = "";
+      A.toast(err.userMessage || "Photo illisible.", "ko");
+    }
+  });
+  $("[data-sp-nophoto]").addEventListener("click", () => { photo = null; image = null; form.querySelector("[data-sp-file]").value = ""; update(); });
+  form.addEventListener("submit", (e) => { e.preventDefault(); publishForm($("[data-sp-publish]")); });
+  $("[data-sp-cancel]").addEventListener("click", startNew);
+  $("[data-sp-new]").addEventListener("click", () => { startNew(); field("name").focus(); });
+  $("[data-sp-remove]").addEventListener("click", (e) => removeCurrent(e.currentTarget));
+  root.addEventListener("click", (e) => {
+    const ed = e.target.closest("[data-edit]");
+    if (ed) startEdit(ed.dataset.edit);
+    const again = e.target.closest("[data-again]");
+    if (again) startAgain(again.dataset.again);
+  });
+  addEventListener("triann:view", (e) => { if (e.detail === "specialites") refresh(); });
+}
+
+function init() {
+  A = window.TriAnnAdmin;
+  wire();
+  if (document.body.dataset.view === "specialites") refresh();
+}
+if (window.TriAnnAdmin) init(); else addEventListener("triann:admin-ready", init, { once: true });
+</script>

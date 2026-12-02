@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_PRICES, priceOf, isVisible, status, currentFor, upcomingFor,
-  replacementCandidates, applyPublish, validateSpecial, slugify, mergeCuts,
+  replacementCandidates, applyPublish, validateSpecial, slugify, mergeCuts, archiveGroups, newSpecialId, withdraw, syncPieces,
 } from "../src/assets/js/lib/specials.js";
 
 const SLUGS = ["moussy-le-neuf", "lagny-le-sec", "saint-maximin"];
@@ -177,4 +177,141 @@ test("mergeCuts : une fiche coupée reste un seul plat sur la carte, tous ses re
   // Sans coupe : liste inchangée
   const plain = [sp({ id: "x" }), sp({ id: "y" })];
   assert.deepEqual(mergeCuts(plain, TODAY), plain);
+});
+
+// ---------- Décaler le début d'une spéciale qui en a remplacé d'autres : leurs fins suivent ----------
+
+test("applyPublish note la remplaçante sur les fiches remplacées (et sur la copie coupée)", () => {
+  const list = [sp({ id: "potimarron", etablissements: ["tous"] }), sp({ id: "seule", etablissements: ["moussy-le-neuf"] })];
+  const out = applyPublish(list, sp({ id: "neuve", from: "2026-12-03", etablissements: ["moussy-le-neuf"] }), ["potimarron", "seule"]);
+  assert.equal(out.find((s) => s.id === "seule").replacedBy, "neuve");
+  assert.equal(out.find((s) => s.id === "potimarron--2026-12-03").replacedBy, "neuve");
+  assert.equal(out.find((s) => s.id === "potimarron").replacedBy, undefined, "la partie encore servie n'est pas remplacée");
+});
+
+test("début décalé plus tard : la fin de la remplacée suit (pas de jours sans spéciale)", () => {
+  let list = [sp({ id: "potimarron", etablissements: ["tous"] })];
+  const draft = sp({ id: "neuve", from: "2026-12-03", etablissements: ["moussy-le-neuf"] });
+  list = applyPublish(list, draft, ["potimarron"]);
+  list = applyPublish(list, { ...draft, from: "2026-12-08" }, []);
+  assert.equal(list.find((s) => s.id === "potimarron--2026-12-03").until, "2026-12-07");
+  assert.equal(list.find((s) => s.id === "potimarron").until, null);
+  for (const day of ["2026-12-03", "2026-12-07"]) assert.deepEqual(currentFor(list, "moussy-le-neuf", day).map((s) => s.name), ["La Potimarron"], day);
+  assert.deepEqual(currentFor(list, "moussy-le-neuf", "2026-12-08").map((s) => s.id), ["neuve"]);
+});
+
+test("début avancé : la fin de la remplacée recule aussi", () => {
+  let list = [sp({ id: "vieille", from: "2026-11-01", etablissements: ["moussy-le-neuf"] })];
+  const draft = sp({ id: "neuve", from: "2026-12-10", etablissements: ["moussy-le-neuf"] });
+  list = applyPublish(list, draft, ["vieille"]);
+  list = applyPublish(list, { ...draft, from: "2026-12-05" }, []);
+  assert.equal(list.find((s) => s.id === "vieille").until, "2026-12-04");
+});
+
+test("début décalé : une fin modifiée à la main entre-temps n'est pas touchée", () => {
+  let list = [sp({ id: "vieille", etablissements: ["moussy-le-neuf"] }), sp({ id: "autre", etablissements: ["moussy-le-neuf"], until: "2026-12-02" })];
+  const draft = sp({ id: "neuve", from: "2026-12-03", etablissements: ["moussy-le-neuf"] });
+  list = applyPublish(list, draft, ["vieille"]);
+  list = list.map((s) => (s.id === "vieille" ? { ...s, until: "2026-11-30" } : s));
+  list = applyPublish(list, { ...draft, from: "2026-12-08" }, []);
+  assert.equal(list.find((s) => s.id === "vieille").until, "2026-11-30");
+  assert.equal(list.find((s) => s.id === "autre").until, "2026-12-02", "pas remplacée par la neuve : pas touchée");
+});
+
+test("début avancé avant celui de la remplacée : sa fin ne passe pas avant son début", () => {
+  let list = [sp({ id: "vieille", from: "2026-12-04", etablissements: ["moussy-le-neuf"] })];
+  const draft = sp({ id: "neuve", from: "2026-12-10", etablissements: ["moussy-le-neuf"] });
+  list = applyPublish(list, draft, ["vieille"]);
+  list = applyPublish(list, { ...draft, from: "2026-12-02" }, []);
+  const v = list.find((s) => s.id === "vieille");
+  assert.deepEqual(validateSpecial(v, SLUGS), [], "la fiche reste valide (sinon le build l'ignore avec un avertissement)");
+  assert.equal(v.until, v.from);
+});
+
+// ---------- Archives de l'espace équipe ----------
+
+test("archiveGroups : les morceaux d'une fiche coupée = une seule archive", () => {
+  let list = [sp({ id: "potimarron", from: "2026-10-05", etablissements: ["tous"] }), sp({ id: "vieille", until: "2026-11-01" })];
+  list = applyPublish(list, sp({ id: "a", from: "2026-11-10", etablissements: ["moussy-le-neuf"] }), ["potimarron"]);
+  list = applyPublish(list, sp({ id: "b", from: "2026-11-20", etablissements: ["lagny-le-sec"] }), ["potimarron"]);
+  // Encore servie à Saint-Maximin : archive partielle
+  let g = archiveGroups(list, TODAY);
+  assert.deepEqual(g.map((x) => x.id), ["potimarron", "vieille"], "une seule entrée pour la Potimarron, la plus récente d'abord");
+  assert.deepEqual(g[0].restaurants, ["moussy-le-neuf", "lagny-le-sec"]);
+  assert.deepEqual(g[0].stillServed, ["saint-maximin"]);
+  assert.equal(g[0].until, "2026-11-19");
+  assert.equal(g[0].special.id, "potimarron");
+  assert.equal(g[0].special.name, "La Potimarron");
+  // Arrêtée partout
+  list = list.map((s) => (s.id === "potimarron" ? { ...s, until: "2026-11-30" } : s));
+  g = archiveGroups(list, TODAY);
+  assert.equal(g.length, 2);
+  assert.deepEqual([...g[0].restaurants].sort(), ["lagny-le-sec", "moussy-le-neuf", "saint-maximin"]);
+  assert.deepEqual(g[0].stillServed, []);
+  assert.equal(g[0].until, "2026-11-30");
+  assert.deepEqual(archiveGroups([sp({ id: "x" })], TODAY), [], "rien d'archivé");
+});
+
+test("newSpecialId : nom, puis nom-date si pris, puis suffixe", () => {
+  const list = [sp({ id: "la-potimarron" }), sp({ id: "la-potimarron-2026-12-03" })];
+  assert.equal(newSpecialId([], "La Neuve", "2026-12-03"), "la-neuve");
+  assert.equal(newSpecialId(list, "La Potimarron", "2026-12-04"), "la-potimarron-2026-12-04");
+  assert.equal(newSpecialId(list, "La Potimarron", "2026-12-03"), "la-potimarron-2026-12-03-2");
+  assert.equal(newSpecialId([], "!!!", "2026-12-03"), "speciale-2026-12-03");
+});
+
+test("newSpecialId : ne reprend pas le nom d'une fiche coupée dont l'original a disparu", () => {
+  assert.equal(newSpecialId([sp({ id: "la-potimarron--2026-11-10" })], "La Potimarron", "2026-12-03"), "la-potimarron-2026-12-03");
+});
+
+// ---------- Corrections de la relecture ----------
+
+test("fiche coupée deux fois : un seul plat sur la carte et dans les archives", () => {
+  let list = [sp({ id: "poti", etablissements: ["tous"] })];
+  list = applyPublish(list, sp({ id: "a", name: "A", from: "2026-12-20", etablissements: ["moussy-le-neuf", "lagny-le-sec"] }), ["poti"]);
+  list = applyPublish(list, sp({ id: "b", name: "B", from: "2026-12-10", etablissements: ["lagny-le-sec"] }), ["poti--2026-12-20"]);
+  assert.ok(list.every((s) => !/--.*--/.test(s.id)), list.map((s) => s.id).join(","));
+  assert.equal(mergeCuts(list, "2026-12-05").filter((s) => s.name === "La Potimarron").length, 1);
+  const later = list.map((s) => (s.name === "La Potimarron" ? { ...s, until: s.until || "2026-12-25" } : s));
+  assert.equal(archiveGroups(later, "2026-12-30").length, 1);
+  // Ancien format déjà enregistré : regroupé aussi
+  assert.equal(mergeCuts([sp({ id: "p" }), sp({ id: "p--2026-12-20--2026-12-10", until: "2026-12-09" })], TODAY).length, 1);
+});
+
+test("début repoussé : la remplacée ne dépasse pas sa fin d'origine", () => {
+  let list = [sp({ id: "v", etablissements: ["moussy-le-neuf"], until: "2026-12-20" })];
+  const n = sp({ id: "n", from: "2026-12-10", etablissements: ["moussy-le-neuf"] });
+  list = applyPublish(list, n, ["v"]);
+  assert.equal(list.find((s) => s.id === "v").until, "2026-12-09");
+  list = applyPublish(list, { ...n, from: "2026-12-28" }, []);
+  assert.equal(list.find((s) => s.id === "v").until, "2026-12-20");
+  list = applyPublish(list, { ...n, from: "2026-12-15" }, []);
+  assert.equal(list.find((s) => s.id === "v").until, "2026-12-14", "reste suivie tant que la fin était posée par la remplaçante");
+});
+
+test("withdraw : retirer une remplaçante rend leur place aux remplacées", () => {
+  let list = [sp({ id: "v", from: "2026-11-01", etablissements: ["tous"] })];
+  list = applyPublish(list, sp({ id: "n", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["v"]);
+  list = withdraw(list, "n", TODAY);
+  const n = list.find((s) => s.id === "n");
+  assert.equal(n.until, "2026-12-01");
+  assert.deepEqual(validateSpecial(n, SLUGS), []);
+  const piece = list.find((s) => s.id === "v--2026-12-10");
+  assert.equal(piece.until, null);
+  assert.equal(piece.replacedBy, undefined);
+  assert.deepEqual(currentFor(list, "moussy-le-neuf", "2026-12-15").map((s) => s.name), ["La Potimarron"]);
+  assert.equal(mergeCuts(list, "2026-12-15").length, 2, "v (regroupée) et n");
+});
+
+test("syncPieces : modifier un morceau change le plat partout (pas les dates ni les restaurants)", () => {
+  let list = [sp({ id: "poti", etablissements: ["tous"] })];
+  list = applyPublish(list, sp({ id: "a", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["poti"]);
+  list = list.map((s) => (s.id === "poti--2026-12-10" ? { ...s, price: 17, description: "Nouvelle" } : s));
+  list = syncPieces(list, "poti--2026-12-10");
+  const orig = list.find((s) => s.id === "poti");
+  assert.equal(orig.price, 17);
+  assert.equal(orig.description, "Nouvelle");
+  assert.deepEqual(orig.etablissements, ["lagny-le-sec", "saint-maximin"]);
+  assert.equal(orig.until, null);
+  assert.equal(list.find((s) => s.id === "a").price, null, "autre plat non touché");
 });
