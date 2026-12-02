@@ -134,7 +134,7 @@
 import { addDays, parisToday } from "/assets/js/lib/dates.js";
 import {
   DEFAULT_PRICES, ALL_SLUGS, priceOf, status, currentFor, upcomingFor, replacementCandidates,
-  applyPublish, validateSpecial, restaurantsOf, archiveGroups, newSpecialId,
+  applyPublish, validateSpecial, restaurantsOf, archiveGroups, newSpecialId, withdraw, syncPieces,
 } from "/assets/js/lib/specials.js";
 
 const PATH = "src/_data/specialites.json";
@@ -326,6 +326,11 @@ function showErrors(errors) {
 }
 
 // ---------- Publier ----------
+// La fiche modifiée doit être restée telle qu'on l'a ouverte (sinon on écraserait la publication d'un autre directeur)
+const same = (a, b) => !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+const changedElsewhere = () => Object.assign(new Error("fiche modifiée entre-temps"), {
+  userMessage: "Cette spéciale vient d'être modifiée par quelqu'un d'autre : recharger la page, puis refaire la modification.",
+});
 async function publishForm(button) {
   const s = readForm();
   let errors = validateSpecial(s, ALL_SLUGS);
@@ -336,6 +341,7 @@ async function publishForm(button) {
   if (errors.length) return;
   const replaced = [...form.querySelectorAll("[data-replace]:checked")].map((i) => i.dataset.replace);
   const isNew = !editing;
+  const editing0 = editing;
   const pic = photo;
   let final = null;
   const out = await A.publish(`Spéciale : ${s.name} (${cities(restaurantsOf(s))})`, async (read) => {
@@ -343,7 +349,7 @@ async function publishForm(button) {
     const fresh = data.specialites || [];
     const draft = { ...s };
     if (isNew) draft.id = newSpecialId(fresh, s.name, s.from);
-    else if (!fresh.some((x) => x.id === draft.id)) throw Object.assign(new Error("fiche absente"), { userMessage: "Cette spéciale n'existe plus (modifiée par quelqu'un d'autre ?) : recharger la page." });
+    else if (!same(fresh.find((x) => x.id === draft.id), editing0)) throw changedElsewhere();
     const files = [];
     if (pic) {
       // Nouveau nom si la fiche avait déjà cette photo : le navigateur des clients ne garde pas l'ancienne en cache
@@ -353,7 +359,8 @@ async function publishForm(button) {
       files.push({ path: `src/assets/img/speciales/${file}`, base64: pic.base64 });
     }
     final = draft;
-    return [{ path: PATH, json: { ...data, specialites: applyPublish(fresh, draft, replaced.filter((id) => fresh.some((x) => x.id === id))) } }, ...files];
+    const next = applyPublish(fresh, draft, replaced.filter((id) => fresh.some((x) => x.id === id)));
+    return [{ path: PATH, json: { ...data, specialites: syncPieces(next, draft.id) } }, ...files];
   }, { button });
   if (!out) return;
   if (pic && final) localImages.set(final.image, pic.dataUrl);
@@ -365,16 +372,13 @@ async function publishForm(button) {
 async function removeCurrent(button) {
   const s = editing;
   if (!s) return;
-  const yesterday = addDays(today(), -1);
   const where = cities(restaurantsOf(s));
   if (!confirm(`Retirer « ${s.name} » de la carte (${where}) dès aujourd'hui ? Elle passera dans les archives.`)) return;
   const out = await A.publish(`Spéciale retirée : ${s.name} (${where})`, async (read) => {
     const data = (await read(PATH)) || { specialites: [] };
     const fresh = data.specialites || [];
-    if (!fresh.some((x) => x.id === s.id)) throw Object.assign(new Error("fiche absente"), { userMessage: "Cette spéciale n'existe plus : recharger la page." });
-    // Fin = hier ; une fiche pas encore commencée garde des dates valides (début = fin)
-    const specialites = fresh.map((x) => x.id !== s.id ? x : { ...x, until: yesterday, from: x.from && x.from > yesterday ? yesterday : x.from });
-    return [{ path: PATH, json: { ...data, specialites } }];
+    if (!same(fresh.find((x) => x.id === s.id), s)) throw changedElsewhere();
+    return [{ path: PATH, json: { ...data, specialites: withdraw(fresh, s.id, today()) } }];
   }, { button });
   if (!out) return;
   editing = null;

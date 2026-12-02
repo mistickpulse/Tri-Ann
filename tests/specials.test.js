@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   DEFAULT_PRICES, priceOf, isVisible, status, currentFor, upcomingFor,
-  replacementCandidates, applyPublish, validateSpecial, slugify, mergeCuts, archiveGroups, newSpecialId,
+  replacementCandidates, applyPublish, validateSpecial, slugify, mergeCuts, archiveGroups, newSpecialId, withdraw, syncPieces,
 } from "../src/assets/js/lib/specials.js";
 
 const SLUGS = ["moussy-le-neuf", "lagny-le-sec", "saint-maximin"];
@@ -262,4 +262,56 @@ test("newSpecialId : nom, puis nom-date si pris, puis suffixe", () => {
 
 test("newSpecialId : ne reprend pas le nom d'une fiche coupée dont l'original a disparu", () => {
   assert.equal(newSpecialId([sp({ id: "la-potimarron--2026-11-10" })], "La Potimarron", "2026-12-03"), "la-potimarron-2026-12-03");
+});
+
+// ---------- Corrections de la relecture ----------
+
+test("fiche coupée deux fois : un seul plat sur la carte et dans les archives", () => {
+  let list = [sp({ id: "poti", etablissements: ["tous"] })];
+  list = applyPublish(list, sp({ id: "a", name: "A", from: "2026-12-20", etablissements: ["moussy-le-neuf", "lagny-le-sec"] }), ["poti"]);
+  list = applyPublish(list, sp({ id: "b", name: "B", from: "2026-12-10", etablissements: ["lagny-le-sec"] }), ["poti--2026-12-20"]);
+  assert.ok(list.every((s) => !/--.*--/.test(s.id)), list.map((s) => s.id).join(","));
+  assert.equal(mergeCuts(list, "2026-12-05").filter((s) => s.name === "La Potimarron").length, 1);
+  const later = list.map((s) => (s.name === "La Potimarron" ? { ...s, until: s.until || "2026-12-25" } : s));
+  assert.equal(archiveGroups(later, "2026-12-30").length, 1);
+  // Ancien format déjà enregistré : regroupé aussi
+  assert.equal(mergeCuts([sp({ id: "p" }), sp({ id: "p--2026-12-20--2026-12-10", until: "2026-12-09" })], TODAY).length, 1);
+});
+
+test("début repoussé : la remplacée ne dépasse pas sa fin d'origine", () => {
+  let list = [sp({ id: "v", etablissements: ["moussy-le-neuf"], until: "2026-12-20" })];
+  const n = sp({ id: "n", from: "2026-12-10", etablissements: ["moussy-le-neuf"] });
+  list = applyPublish(list, n, ["v"]);
+  assert.equal(list.find((s) => s.id === "v").until, "2026-12-09");
+  list = applyPublish(list, { ...n, from: "2026-12-28" }, []);
+  assert.equal(list.find((s) => s.id === "v").until, "2026-12-20");
+  list = applyPublish(list, { ...n, from: "2026-12-15" }, []);
+  assert.equal(list.find((s) => s.id === "v").until, "2026-12-14", "reste suivie tant que la fin était posée par la remplaçante");
+});
+
+test("withdraw : retirer une remplaçante rend leur place aux remplacées", () => {
+  let list = [sp({ id: "v", from: "2026-11-01", etablissements: ["tous"] })];
+  list = applyPublish(list, sp({ id: "n", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["v"]);
+  list = withdraw(list, "n", TODAY);
+  const n = list.find((s) => s.id === "n");
+  assert.equal(n.until, "2026-12-01");
+  assert.deepEqual(validateSpecial(n, SLUGS), []);
+  const piece = list.find((s) => s.id === "v--2026-12-10");
+  assert.equal(piece.until, null);
+  assert.equal(piece.replacedBy, undefined);
+  assert.deepEqual(currentFor(list, "moussy-le-neuf", "2026-12-15").map((s) => s.name), ["La Potimarron"]);
+  assert.equal(mergeCuts(list, "2026-12-15").length, 2, "v (regroupée) et n");
+});
+
+test("syncPieces : modifier un morceau change le plat partout (pas les dates ni les restaurants)", () => {
+  let list = [sp({ id: "poti", etablissements: ["tous"] })];
+  list = applyPublish(list, sp({ id: "a", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["poti"]);
+  list = list.map((s) => (s.id === "poti--2026-12-10" ? { ...s, price: 17, description: "Nouvelle" } : s));
+  list = syncPieces(list, "poti--2026-12-10");
+  const orig = list.find((s) => s.id === "poti");
+  assert.equal(orig.price, 17);
+  assert.equal(orig.description, "Nouvelle");
+  assert.deepEqual(orig.etablissements, ["lagny-le-sec", "saint-maximin"]);
+  assert.equal(orig.until, null);
+  assert.equal(list.find((s) => s.id === "a").price, null, "autre plat non touché");
 });
