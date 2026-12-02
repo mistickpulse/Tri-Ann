@@ -1,7 +1,7 @@
 {#- Socle commun des vues Spéciales, Événements, Ouvertures de l'espace équipe, inclus dans src/admin/outil.njk (chiffré avec lui).
     Définit window.TriAnnAdmin (voir la fin de ce fichier) et l'événement « triann:admin-ready ».
     Le jeton GitHub (src/_data/adminGithub.js) n'est écrit que dans cette page chiffrée.
-    Mode essai (rien n'est envoyé à GitHub) : sur localhost / 127.0.0.1 / [::1], ou sans jeton. -#}
+    Mode essai (rien n'est envoyé à GitHub) : sur localhost / 127.0.0.1 / [::1], hors https, ou sans jeton. -#}
 <style>
   .essai { margin: 0; padding: 8px 16px; background: #3a3020; color: #f3d9a4; border-bottom: 1px solid #5a4a2c; font-size: .88rem; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
   .essai b { color: #ffe6b0; }
@@ -49,7 +49,9 @@ const RESTOS = JSON.parse($("#data-restos").textContent);
 const ALLERGENS = JSON.parse($("#data-allergens").textContent);
 
 // ---------- Client : GitHub, ou essai (aucun envoi) ----------
-const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+// Le vrai client seulement sur le site en ligne (toujours en https) : un serveur de développement
+// ouvert par son adresse réseau (http://192.168.…) reste en essai même avec prive/github.json.
+const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname) || location.protocol !== "https:";
 let storage;
 try { storage = localStorage; storage.getItem("triann-essai"); } catch {
   const m = new Map(); storage = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) };
@@ -111,6 +113,7 @@ async function load(path) {
 // ---------- Publication ----------
 // build(read) renvoie [{ path, json } | { path, base64 }] ; read(path) donne l'état actuel du dépôt.
 // Renvoie { commit } si c'est publié, null en cas d'échec (le message est déjà affiché).
+// Toujours passer { button } : Safari (macOS) ne donne pas le focus au bouton cliqué.
 let busy = false;
 async function publish(message, build, { button } = {}) {
   const btn = button || (document.activeElement?.tagName === "BUTTON" ? document.activeElement : null);
@@ -189,6 +192,8 @@ const pickedAllergens = (root, name) => [...root.querySelectorAll(`input[name="$
 
 window.TriAnnAdmin = { client, load, publish, compressImage, toast, restaurantPicker, pickedRestaurants, allergenPicker, pickedAllergens, restaurants: RESTOS, allergens: ALLERGENS, esc };
 dispatchEvent(new CustomEvent("triann:admin-ready"));
-// L'onglet retenu a été ouvert avant le chargement des modules : on le signale à nouveau aux vues de contenu
-if (["specialites", "evenements", "ouvertures"].includes(document.body.dataset.view)) dispatchEvent(new CustomEvent("triann:view", { detail: document.body.dataset.view }));
+// L'onglet retenu a été ouvert avant le chargement des modules : on le signale à nouveau aux vues de contenu,
+// une fois TOUS les modules exécutés (DOMContentLoaded vient après eux), pour que leurs écouteurs existent.
+const replayView = () => { if (["specialites", "evenements", "ouvertures"].includes(document.body.dataset.view)) dispatchEvent(new CustomEvent("triann:view", { detail: document.body.dataset.view })); };
+if (document.readyState === "complete") setTimeout(replayView); else addEventListener("DOMContentLoaded", replayView, { once: true });
 </script>

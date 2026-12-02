@@ -6,7 +6,7 @@ const REPO = "mistickpulse/Tri-Ann";
 const BASE = `https://api.github.com/repos/${REPO}`;
 
 // Faux GitHub en mémoire : une branche main, des fichiers par commit, journal des appels.
-function fakeGithub({ files = {}, conflicts = 0, status = null, expiry = null } = {}) {
+function fakeGithub({ files = {}, conflicts = 0, status = null, expiry = null, refError = null } = {}) {
   const commits = { c0: { files: { ...files }, parents: [] } };
   const trees = {}, blobs = {};
   let head = "c0", n = 0, left = conflicts;
@@ -41,6 +41,7 @@ function fakeGithub({ files = {}, conflicts = 0, status = null, expiry = null } 
       return res({ sha }, 201);
     }
     if (method === "PATCH" && path === "/git/refs/heads/main") {
+      if (refError) return res({ message: refError }, 422);
       if (left > 0) {
         left--;
         // Quelqu'un d'autre a publié entre-temps
@@ -111,7 +112,7 @@ test("publish : un blob par fichier, un seul commit avec parents [sha courant], 
 
 test("publish réessaie sur conflit en rejouant l'opération sur l'état frais", async () => {
   const gh = fakeGithub({ files: { "src/_data/liste.json": JSON.stringify({ items: ["a"] }) }, conflicts: 1 });
-  const client = createGithubClient({ token: "t", repo: REPO, branch: "main", fetch: gh.fetch });
+  const client = createGithubClient({ token: "t", repo: REPO, branch: "main", fetch: gh.fetch, retryDelays: [0, 0] });
   const seen = [];
   await client.publish("Test", async (read) => {
     const liste = await read("src/_data/liste.json");
@@ -128,7 +129,7 @@ test("publish réessaie sur conflit en rejouant l'opération sur l'état frais",
 
 test("publish abandonne après 3 conflits avec un message lisible", async () => {
   const gh = fakeGithub({ files: { "src/_data/liste.json": JSON.stringify({ items: [] }) }, conflicts: 5 });
-  const client = createGithubClient({ token: "t", repo: REPO, branch: "main", fetch: gh.fetch });
+  const client = createGithubClient({ token: "t", repo: REPO, branch: "main", fetch: gh.fetch, retryDelays: [0, 0] });
   let builds = 0;
   await assert.rejects(
     client.publish("Test", async () => { builds++; return [{ path: "src/_data/liste.json", json: { items: [] } }]; }),
@@ -201,4 +202,23 @@ test("createTrialClient ne touche jamais fetch, lit la graine puis ce qui a ét�
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("422 autre qu'un conflit (branche protégée) : pas de rejeu, message avec le détail GitHub", async () => {
+  const gh = fakeGithub({ files: { "a.json": "{}" }, refError: "Protected branch update failed for refs/heads/main." });
+  const client = createGithubClient({ token: "t", repo: REPO, branch: "main", fetch: gh.fetch, retryDelays: [0, 0] });
+  let builds = 0;
+  await assert.rejects(
+    client.publish("x", async () => { builds++; return [{ path: "a.json", json: {} }]; }),
+    (e) => e.status === 422 && /Protected branch/.test(e.userMessage) && !/même temps/.test(e.userMessage),
+  );
+  assert.equal(builds, 1);
+});
+
+test("pause entre deux essais après un conflit", async () => {
+  const gh = fakeGithub({ files: { "src/_data/liste.json": JSON.stringify({ items: [] }) }, conflicts: 2 });
+  const waits = [];
+  const client = createGithubClient({ token: "t", repo: REPO, branch: "main", fetch: gh.fetch, retryDelays: [5, 10], sleep: async (ms) => waits.push(ms) });
+  await client.publish("x", async (read) => [{ path: "src/_data/liste.json", json: await read("src/_data/liste.json") }]);
+  assert.deepEqual(waits, [5, 10]);
 });

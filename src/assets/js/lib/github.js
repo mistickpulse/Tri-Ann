@@ -49,7 +49,12 @@ function checkFiles(files) {
 const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
 
 // ---------- Client réel ----------
-export function createGithubClient({ token, repo, branch = "main", fetch: doFetch = globalThis.fetch.bind(globalThis) }) {
+// retryDelays : pauses (ms) avant le 2e puis le 3e essai après un conflit (la branche vient de bouger,
+// GitHub peut encore renvoyer l'ancien état pendant un instant). sleep : remplaçable pour les tests.
+export function createGithubClient({
+  token, repo, branch = "main", fetch: doFetch = globalThis.fetch.bind(globalThis),
+  retryDelays = [500, 1500], sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+}) {
   const client = { mode: "github", repo, branch, tokenExpiry: null, readJson, publish };
 
   async function api(method, path, body) {
@@ -75,7 +80,7 @@ export function createGithubClient({ token, repo, branch = "main", fetch: doFetc
       let detail = "";
       try { detail = (await res.json()).message || ""; } catch { /* corps vide */ }
       const msg = MESSAGES[res.status] || (res.status >= 500 ? MESSAGES.server : `GitHub a refusé la demande (${res.status} ${detail}).`);
-      throw fail(`GitHub ${res.status} ${method} ${path} : ${detail}`, msg, { status: res.status });
+      throw fail(`GitHub ${res.status} ${method} ${path} : ${detail}`, msg, { status: res.status, detail });
     }
     return res.status === 204 ? null : res.json();
   }
@@ -100,6 +105,7 @@ export function createGithubClient({ token, repo, branch = "main", fetch: doFetc
   // exact du commit sur lequel on publie. En cas de conflit (la branche a bougé), on relit et on rejoue build.
   async function publish(message, build) {
     for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
+      if (attempt > 1) await sleep(retryDelays[attempt - 2] ?? 0);
       const ref = await api("GET", `/git/ref/heads/${branch}`);
       const parent = ref.object.sha;
       const commit = await api("GET", `/git/commits/${parent}`);
@@ -116,7 +122,13 @@ export function createGithubClient({ token, repo, branch = "main", fetch: doFetc
         await api("PATCH", `/git/refs/heads/${branch}`, { sha: created.sha, force: false });
         return { commit: created.sha };
       } catch (e) {
-        if (e.status !== 422) throw e; // 422 = quelqu'un a publié entre-temps : on rejoue
+        // 422 « not a fast forward » = quelqu'un a publié entre-temps : on rejoue sur l'état frais.
+        // Autre 422 (branche protégée…) : erreur de réglage, à montrer telle quelle.
+        if (e.status !== 422) throw e;
+        if (!/fast.?forward/i.test(e.detail || "")) {
+          e.userMessage = `GitHub refuse la mise à jour (${e.detail}) : prévenir l'administrateur du site.`;
+          throw e;
+        }
       }
     }
     throw fail("conflit", MESSAGES.conflict);
