@@ -31,6 +31,10 @@
   .sp-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .sp-errs { margin: 0; padding: 8px 10px 8px 28px; border: 1px solid var(--ko); border-radius: 10px; color: var(--ko); font-size: .9rem; }
   .sp-errs[hidden], .sp-replace[hidden] { display: none; }
+  /* L'aperçu suit le défilement seulement le long du formulaire : il ne doit jamais passer sur les archives */
+  .view-specialites .preview-wrap { position: static; align-self: stretch; }
+  .view-specialites .sp-sticky { position: sticky; top: 72px; }
+  @media (max-width: 980px) { .view-specialites .sp-sticky { position: static; } }
   /* Aperçu : proche de la carte « spéciale » du site (fond clair) */
   .sp-card { max-width: 380px; margin: 0 auto; background: #fbf8f3; color: #2a211b; border-radius: 16px; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
   .sp-card img, .sp-card .noimg { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: #e9e1d6; }
@@ -119,8 +123,10 @@
   </form>
 
   <div class="preview-wrap">
-    <p class="help">Aperçu (comme sur le site)</p>
-    <div data-sp-preview></div>
+    <div class="sp-sticky">
+      <p class="help">Aperçu (comme sur le site)</p>
+      <div data-sp-preview></div>
+    </div>
   </div>
 
   <section class="card sp-wide">
