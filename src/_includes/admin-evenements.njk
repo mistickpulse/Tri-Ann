@@ -465,12 +465,15 @@ form.addEventListener("submit", async (e) => {
   const button = $("[data-ev-publish]", view);
   const draft = readForm();
   const isNew = !editing.id;
-  const id = editing.id || uniqueId(draft.name, list.map((x) => x.id));
-  const imagePath = `${IMG_DIR}${id}.jpg`;
-  const ev = { ...draft, id, image: editing.upload ? "/" + imagePath.replace(/^src\//, "") : draft.image };
+  // L'id définitif d'un nouvel événement est choisi sur l'état frais du dépôt (dans build), jamais sur la liste affichée :
+  // deux créations du même nom en parallèle ne s'écrasent pas.
+  const idFor = (taken) => editing.id || uniqueId(draft.name, taken);
+  const publicPath = (id) => `/assets/img/evenements/${id}.jpg`;
+  const check = { ...draft, id: idFor(list.map((x) => x.id)) };
+  if (editing.upload) check.image = publicPath(check.id);
+  const errors = validateEvent(check, allSlugs(), { requireImage: true });
   // Une date passée seule ne publie rien d'utile : on prévient
-  const errors = validateEvent(ev, allSlugs(), { requireImage: true });
-  if (!errors.length && ev.rythme.type !== "texte" && !nextOccurrence(ev, today())) errors.push("Aucune date à venir : vérifie les dates (une date passée n'apparaît plus sur le site).");
+  if (!errors.length && check.rythme.type !== "texte" && !nextOccurrence(check, today())) errors.push("Aucune date à venir : vérifie les dates (une date passée n'apparaît plus sur le site).");
   const box = $("[data-ev-errors]", view);
   if (errors.length) {
     box.innerHTML = errors.map((m) => `<li>${A.esc(m)}</li>`).join("");
@@ -482,11 +485,13 @@ form.addEventListener("submit", async (e) => {
   box.hidden = true;
   const upload = editing.upload;
   const verb = isNew ? "Événement" : editing.reprogram ? "Événement reprogrammé" : "Événement modifié";
-  const out = await publishChange(`${verb} : ${ev.name} (${cities(restaurantsOf(ev, allSlugs()))})`, (all) => {
+  const out = await publishChange(`${verb} : ${draft.name} (${cities(restaurantsOf(draft, allSlugs()))})`, (all) => {
+    const id = idFor(all.map((x) => x.id));
+    const ev = { ...draft, id, image: upload ? publicPath(id) : draft.image };
     const i = byId(all, id);
     if (i >= 0) all[i] = ev;
     else all.push(ev);
-    return upload ? [{ path: imagePath, base64: upload.base64 }] : [];
+    return upload ? [{ path: `${IMG_DIR}${id}.jpg`, base64: upload.base64 }] : [];
   }, button);
   if (out) { editing = null; $("[data-ev-editor]", view).hidden = true; renderList(); }
 });

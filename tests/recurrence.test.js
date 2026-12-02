@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  occursOn, occurrences, serviceOf, restaurantsOn, nextOccurrence, isArchived, validateEvent, restaurantsOf,
+  occursOn, occurrences, serviceOf, restaurantsOn, nextOccurrence, isArchived, validateEvent, restaurantsOf, sanitizeEvenements,
 } from "../src/assets/js/lib/recurrence.js";
 
 const L = "lagny-le-sec";
@@ -152,4 +152,23 @@ test("validateEvent", () => {
   assert.ok(errs({ rythme: { type: "hebdo", day: "thu" }, skip: ["demain"] }).length);
   assert.ok(errs({ rythme: { type: "hebdo", day: "thu" }, id: "" }).length);
   assert.deepEqual(errs({ rythme: { type: "texte", recurring: "Régulièrement" }, start: null }), []);
+});
+
+test("entrées mal formées : erreurs, jamais d'exception (le build ne doit pas échouer)", () => {
+  const bad = [
+    { ...karaoke, etablissements: "tous" },
+    { ...karaoke, skip: "2026-12-24" },
+    { ...karaoke, rythme: null },
+    { ...karaoke, rythme: { type: "dates", dates: "2027-01-01" } },
+    null,
+    "texte",
+  ];
+  for (const ev of bad) assert.doesNotThrow(() => validateEvent(ev, ALL, { requireImage: false }), JSON.stringify(ev));
+  assert.ok(validateEvent({ ...karaoke, etablissements: "tous" }, ALL).length);
+  assert.ok(validateEvent({ ...karaoke, skip: "2026-12-24" }, ALL).length);
+  const warns = [];
+  const kept = sanitizeEvenements({ evenements: [...bad, karaoke] }, ALL, (m) => warns.push(m));
+  assert.deepEqual(kept.map((e) => e.id), ["karaoke"]);
+  assert.equal(warns.length, bad.length);
+  assert.deepEqual(sanitizeEvenements(null, ALL, () => {}), []);
 });

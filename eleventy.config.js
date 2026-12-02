@@ -45,7 +45,9 @@ export default function (eleventyConfig) {
   eleventyConfig.addCollection("events", () => {
     const today = parisToday();
     const slugs = JSON.parse(readFileSync("src/_data/restaurants.json", "utf8")).map((r) => r.slug);
-    const data = JSON.parse(readFileSync("src/_data/evenements.json", "utf8"));
+    let data = null;
+    try { data = JSON.parse(readFileSync("src/_data/evenements.json", "utf8")); }
+    catch (err) { console.warn(`[evenements.json] illisible, aucun événement affiché : ${err.message}`); }
     return sanitizeEvenements(data, slugs)
       .filter((ev) => !isArchived(ev, today))
       .map((ev) => ({ data: ev, next: nextOccurrence(ev, today) || "9999" }))

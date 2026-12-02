@@ -99,13 +99,15 @@ export const isArchived = (ev, iso) =>
 const filled = (v) => String(v ?? "").trim() !== "";
 
 export function validateEvent(ev, allowedSlugs, { requireImage = false } = {}) {
+  if (!ev || typeof ev !== "object") return ["Entrée invalide."];
   const errors = [];
   if (!filled(ev.id)) errors.push("Identifiant manquant.");
   if (!KINDS.includes(ev.kind)) errors.push("Type d'événement inconnu.");
   if (!filled(ev.name)) errors.push("Le nom est obligatoire.");
   if (!filled(ev.short)) errors.push("Le texte court (case du calendrier) est obligatoire.");
-  const etabs = ev.etablissements || [];
-  if (!etabs.length) errors.push("Choisis au moins un restaurant.");
+  const etabs = Array.isArray(ev.etablissements) ? ev.etablissements : [];
+  if (ev.etablissements != null && !Array.isArray(ev.etablissements)) errors.push("La liste des restaurants est invalide.");
+  else if (!etabs.length) errors.push("Choisis au moins un restaurant.");
   else if (etabs.some((e) => e !== "tous" && !allowedSlugs.includes(e))) errors.push("Restaurant inconnu.");
   if (ev.start !== null && ev.start !== undefined && !HHMM.test(ev.start)) errors.push("L'heure de début est invalide (HH:MM).");
   if (requireImage && !filled(ev.image)) errors.push("Ajoute une affiche ou une photo : elle est obligatoire pour publier.");
@@ -117,7 +119,7 @@ export function validateEvent(ev, allowedSlugs, { requireImage = false } = {}) {
       break;
     case "dates":
       if (!Array.isArray(r.dates) || !r.dates.length) errors.push("Ajoute au moins une date.");
-      else if (r.dates.some((d) => !ISO.test(d))) errors.push("Une des dates est invalide.");
+      else if (r.dates.some((d) => !ISO.test(String(d)))) errors.push("Une des dates est invalide.");
       break;
     case "hebdo":
       needDay();
@@ -139,7 +141,8 @@ export function validateEvent(ev, allowedSlugs, { requireImage = false } = {}) {
   if (ev.from && !ISO.test(ev.from)) errors.push("La date de début est invalide.");
   if (ev.until && !ISO.test(ev.until)) errors.push("La date de fin est invalide.");
   else if (ev.from && ev.until && ev.until < ev.from) errors.push("La date de fin doit être après la date de début.");
-  if (!Array.isArray(ev.skip || []) || (ev.skip || []).some((d) => !ISO.test(d))) errors.push("Une date sautée est invalide.");
+  const skip = ev.skip ?? [];
+  if (!Array.isArray(skip) || skip.some((d) => !ISO.test(d))) errors.push("Une date sautée est invalide.");
   return errors;
 }
 
@@ -147,7 +150,7 @@ export function validateEvent(ev, allowedSlugs, { requireImage = false } = {}) {
 export function sanitizeEvenements(data, allowedSlugs, warn = console.warn) {
   const list = Array.isArray(data?.evenements) ? data.evenements : [];
   return list.filter((ev) => {
-    const errors = validateEvent(ev || {}, allowedSlugs);
+    const errors = validateEvent(ev, allowedSlugs);
     if (errors.length) warn(`[evenements.json] « ${ev?.id || ev?.name || "?"} » ignoré : ${errors.join(" ")}`);
     return !errors.length;
   });
