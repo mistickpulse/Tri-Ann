@@ -214,6 +214,18 @@
       },
       "message": "",
       "message_en": ""
+    },
+    {
+      "id": "2026-12-25-saint-maximin-ferme",
+      "etablissements": [
+        "saint-maximin"
+      ],
+      "from": "2026-12-25",
+      "until": "2026-12-25",
+      "type": "ferme",
+      "service": "journee",
+      "message": "",
+      "message_en": ""
     }
   ]
 }
