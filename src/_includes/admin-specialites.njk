@@ -131,7 +131,7 @@
 
   <section class="card sp-wide">
     <h2>Archives</h2>
-    <p class="muted">Spéciales terminées. « Remettre à la carte » prépare une nouvelle fiche, à partir de demain.</p>
+    <p class="muted">Spéciales terminées. « Remettre à la carte » reprend la même fiche (jamais de doublon), à partir de demain.</p>
     <ul class="sp-archives" data-sp-archives></ul>
   </section>
 </main>
@@ -140,7 +140,7 @@
 import { addDays, parisToday, imageVersion } from "/assets/js/lib/dates.js";
 import {
   DEFAULT_PRICES, ALL_SLUGS, priceOf, status, currentFor, upcomingFor, replacementCandidates,
-  applyPublish, validateSpecial, restaurantsOf, archiveGroups, newSpecialId, withdraw, syncPieces,
+  applyPublish, validateSpecial, restaurantsOf, archiveGroups, newSpecialId, withdraw, syncPieces, nameConflict, reactivate,
 } from "/assets/js/lib/specials.js";
 
 const PATH = "src/_data/specialites.json";
@@ -243,7 +243,7 @@ function startAgain(id) {
   const g = archiveGroups(list, today()).find((x) => x.id === id);
   if (!g) return;
   editing = null;
-  const { id: _id, replacedBy, ...rest } = g.special;
+  const { id: _id, replacedBy, untilBefore, archived, ...rest } = g.special;
   fill({ ...rest, etablissements: g.restaurants, from: addDays(today(), 1), until: null }, "again");
   renderBoard();
   form.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -343,6 +343,9 @@ async function publishForm(button) {
   if (typeof s.price === "string" || (typeof s.price === "number" && !(s.price > 0)))
     errors = errors.filter((e) => !e.startsWith("Le prix")).concat("Le prix doit être un nombre positif (ex. 15,90), ou vide pour le prix par défaut.");
   if (!editing && s.until && s.until < today()) errors.push("La date de fin est déjà passée.");
+  // Une spéciale n'existe qu'une fois : même nom qu'une spéciale à la carte ou programmée = refus
+  const clash = !editing && nameConflict(list, s, today());
+  if (clash?.live) errors.push(`« ${s.name} » est déjà à la carte ou programmée : modifie-la plutôt que d'en créer une deuxième.`);
   showErrors([...new Set(errors)]);
   if (errors.length) return;
   const replaced = [...form.querySelectorAll("[data-replace]:checked")].map((i) => i.dataset.replace);
@@ -354,8 +357,19 @@ async function publishForm(button) {
     const data = (await read(PATH)) || { specialites: [] };
     const fresh = data.specialites || [];
     const draft = { ...s };
-    if (isNew) draft.id = newSpecialId(fresh, s.name, s.from);
-    else if (!same(fresh.find((x) => x.id === draft.id), editing0)) throw changedElsewhere();
+    let base = fresh;
+    if (isNew) {
+      // Même nom qu'une spéciale archivée : on la remet à la carte (même fiche), jamais de doublon
+      const clash = nameConflict(fresh, s, today());
+      if (clash?.live) throw Object.assign(new Error("doublon"), { userMessage: `« ${s.name} » vient d'être mise à la carte par quelqu'un d'autre : recharge la page.` });
+      if (clash) {
+        const r = reactivate(fresh, clash.groupId);
+        base = r.list;
+        draft.id = clash.groupId;
+        draft.archived = r.archived;
+        delete draft.replacedBy; delete draft.untilBefore;
+      } else draft.id = newSpecialId(fresh, s.name, s.from);
+    } else if (!same(fresh.find((x) => x.id === draft.id), editing0)) throw changedElsewhere();
     const files = [];
     if (pic) {
       // Nom tiré du contenu de la photo : toute nouvelle photo a un nouveau nom, jamais l'ancienne restée en cache
@@ -364,7 +378,7 @@ async function publishForm(button) {
       files.push({ path: `src/assets/img/speciales/${file}`, base64: pic.base64 });
     }
     final = draft;
-    const next = applyPublish(fresh, draft, replaced.filter((id) => fresh.some((x) => x.id === id)));
+    const next = applyPublish(base, draft, replaced.filter((id) => base.some((x) => x.id === id)));
     return [{ path: PATH, json: { ...data, specialites: syncPieces(next, draft.id) } }, ...files];
   }, { button });
   if (!out) return;

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_PRICES, priceOf, isVisible, status, currentFor, upcomingFor,
   replacementCandidates, applyPublish, validateSpecial, slugify, mergeCuts, archiveGroups, newSpecialId, withdraw, syncPieces,
+  nameConflict, reactivate,
 } from "../src/assets/js/lib/specials.js";
 
 const SLUGS = ["moussy-le-neuf", "lagny-le-sec", "saint-maximin"];
@@ -231,9 +232,9 @@ test("début avancé avant celui de la remplacée : sa fin ne passe pas avant so
 // ---------- Archives de l'espace équipe ----------
 
 test("archiveGroups : les morceaux d'une fiche coupée = une seule archive", () => {
-  let list = [sp({ id: "potimarron", from: "2026-10-05", etablissements: ["tous"] }), sp({ id: "vieille", until: "2026-11-01" })];
-  list = applyPublish(list, sp({ id: "a", from: "2026-11-10", etablissements: ["moussy-le-neuf"] }), ["potimarron"]);
-  list = applyPublish(list, sp({ id: "b", from: "2026-11-20", etablissements: ["lagny-le-sec"] }), ["potimarron"]);
+  let list = [sp({ id: "potimarron", from: "2026-10-05", etablissements: ["tous"] }), sp({ id: "vieille", name: "La Vieille", until: "2026-11-01" })];
+  list = applyPublish(list, sp({ id: "a", name: "La A", from: "2026-11-10", etablissements: ["moussy-le-neuf"] }), ["potimarron"]);
+  list = applyPublish(list, sp({ id: "b", name: "La B", from: "2026-11-20", etablissements: ["lagny-le-sec"] }), ["potimarron"]);
   // Encore servie à Saint-Maximin : archive partielle
   let g = archiveGroups(list, TODAY);
   assert.deepEqual(g.map((x) => x.id), ["potimarron", "vieille"], "une seule entrée pour la Potimarron, la plus récente d'abord");
@@ -291,16 +292,14 @@ test("début repoussé : la remplacée ne dépasse pas sa fin d'origine", () => 
 
 test("withdraw : retirer une remplaçante rend leur place aux remplacées", () => {
   let list = [sp({ id: "v", from: "2026-11-01", etablissements: ["tous"] })];
-  list = applyPublish(list, sp({ id: "n", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["v"]);
+  list = applyPublish(list, sp({ id: "n", name: "La Nouvelle", from: "2026-12-10", etablissements: ["moussy-le-neuf"] }), ["v"]);
   list = withdraw(list, "n", TODAY);
-  const n = list.find((s) => s.id === "n");
-  assert.equal(n.until, "2026-12-01");
-  assert.deepEqual(validateSpecial(n, SLUGS), []);
+  assert.equal(list.find((s) => s.id === "n"), undefined, "jamais parue : supprimée, pas archivée");
   const piece = list.find((s) => s.id === "v--2026-12-10");
   assert.equal(piece.until, null);
   assert.equal(piece.replacedBy, undefined);
   assert.deepEqual(currentFor(list, "moussy-le-neuf", "2026-12-15").map((s) => s.name), ["La Potimarron"]);
-  assert.equal(mergeCuts(list, "2026-12-15").length, 2, "v (regroupée) et n");
+  assert.equal(mergeCuts(list, "2026-12-15").length, 1, "seulement v (regroupée) : n a été supprimée");
 });
 
 test("syncPieces : modifier un morceau change le plat partout (pas les dates ni les restaurants)", () => {
@@ -314,4 +313,57 @@ test("syncPieces : modifier un morceau change le plat partout (pas les dates ni 
   assert.deepEqual(orig.etablissements, ["lagny-le-sec", "saint-maximin"]);
   assert.equal(orig.until, null);
   assert.equal(list.find((s) => s.id === "a").price, null, "autre plat non touché");
+});
+
+test("withdraw : une spéciale déjà commencée part dans les archives (fin = hier)", () => {
+  const list = withdraw([sp({ id: "n", from: "2026-11-20" })], "n", TODAY);
+  assert.equal(list.find((s) => s.id === "n").until, "2026-12-01");
+});
+
+test("nameConflict : même nom qu'une archive = reprise, qu'une spéciale à la carte = refus", () => {
+  const archived = sp({ id: "framboyant", type: "cocktail", name: "Le Framboyant", from: "2026-10-01", until: "2026-11-30" });
+  assert.deepEqual(nameConflict([archived], { name: "le framboyant ", type: "cocktail" }, TODAY), { groupId: "framboyant", live: false });
+  const live = { ...archived, until: null };
+  assert.deepEqual(nameConflict([live], { name: "Le Framboyant" }, TODAY), { groupId: "framboyant", live: true });
+  const later = { ...archived, from: "2026-12-20", until: null };
+  assert.equal(nameConflict([later], { name: "Le Framboyant" }, TODAY).live, true, "programmée = déjà à la carte");
+  assert.equal(nameConflict([archived], { name: "La Raclette" }, TODAY), null);
+});
+
+test("reactivate + withdraw avant parution : l'archive revient telle qu'elle était, sans doublon", () => {
+  const archived = sp({ id: "framboyant", type: "cocktail", name: "Le Framboyant", from: "2026-10-01", until: "2026-11-30", etablissements: ["tous"] });
+  let list = [archived];
+  const { list: l2, archived: snap } = reactivate(list, "framboyant");
+  const draft = { ...archived, id: "framboyant", from: "2026-12-10", until: null, etablissements: ["moussy-le-neuf"], archived: snap };
+  list = applyPublish(l2, draft, []);
+  assert.equal(list.filter((s) => s.name === "Le Framboyant").length, 1);
+  assert.equal(status(list[0], TODAY), "a-venir");
+  assert.equal(archiveGroups(list, TODAY).length, 0, "plus dans les archives une fois remise à la carte");
+  list = withdraw(list, "framboyant", TODAY);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].from, "2026-10-01");
+  assert.equal(list[0].until, "2026-11-30");
+  assert.deepEqual(list[0].etablissements, ["tous"]);
+  assert.equal(list[0].archived, undefined);
+  assert.equal(archiveGroups(list, TODAY).length, 1);
+});
+
+test("reactivate : les morceaux archivés d'une fiche coupée sont fondus en une seule fiche", () => {
+  const list = [
+    sp({ id: "poti", from: "2026-10-01", until: "2026-11-20", etablissements: ["lagny-le-sec"] }),
+    sp({ id: "poti--2026-11-10", from: "2026-10-01", until: "2026-11-09", etablissements: ["moussy-le-neuf"] }),
+  ];
+  const { list: out, archived } = reactivate(list, "poti");
+  assert.deepEqual(out.map((s) => s.id), ["poti"]);
+  assert.deepEqual(archived, { from: "2026-10-01", until: "2026-11-20", etablissements: ["moussy-le-neuf", "lagny-le-sec"] });
+});
+
+test("archiveGroups : deux fiches du même nom (doublon ancien) = une seule archive", () => {
+  const list = [
+    sp({ id: "framboyant", name: "Le Framboyant", from: "2026-10-01", until: "2026-11-30" }),
+    sp({ id: "framboyant-2026-12-03", name: "Le Framboyant", from: "2026-12-01", until: "2026-12-01" }),
+  ];
+  const groups = archiveGroups(list, TODAY);
+  assert.equal(groups.length, 1);
+  assert.equal(groups[0].id, "framboyant");
 });

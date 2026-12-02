@@ -98,19 +98,66 @@ export function applyPublish(list, draft, replacedIds = []) {
   return out;
 }
 
-// « Retirer de la carte » : fin = hier (une fiche pas encore commencée garde des dates valides : début = fin = hier).
+// « Retirer de la carte » :
+// - déjà commencée : fin = hier (elle passe dans les archives) ;
+// - pas encore parue : elle n'a jamais été sur le site, donc pas d'archive en plus. Une ancienne spéciale remise
+//   à la carte (« archived ») retrouve ses dates d'avant ; une fiche toute neuve est supprimée.
 // Les fiches qu'elle remplaçait (fin posée par elle, pas retouchée) retrouvent la fin qu'elles avaient avant.
 export function withdraw(list, id, iso) {
   const target = list.find((s) => s.id === id);
   if (!target) return list;
   const yesterday = addDays(iso, -1);
   const handedOver = target.from ? addDays(target.from, -1) : null;
-  return list.map((s) => {
-    if (s.id === id) return { ...s, until: yesterday, from: s.from && s.from > yesterday ? yesterday : s.from };
-    if (s.replacedBy !== id || !handedOver || s.until !== handover(s, handedOver)) return s;
+  const notYet = status(target, iso) === "a-venir";
+  return list.flatMap((s) => {
+    if (s.id === id) {
+      if (!notYet) {
+        const { archived, ...rest } = s;
+        return [{ ...rest, until: yesterday }];
+      }
+      if (!s.archived) return [];
+      const { archived, replacedBy, untilBefore, ...rest } = s;
+      return [{ ...rest, ...archived }];
+    }
+    if (s.replacedBy !== id || !handedOver || s.until !== handover(s, handedOver)) return [s];
     const { replacedBy, untilBefore, ...rest } = s;
-    return { ...rest, until: untilBefore ?? null };
+    return [{ ...rest, until: untilBefore ?? null }];
   });
+}
+
+// Une spéciale n'existe qu'une fois (cocktails compris) : un nom déjà pris désigne la même spéciale.
+const nameKey = (s) => slugify(s.name || "");
+// Fiche « principale » d'un groupe de même nom : la plus ancienne qui n'est pas un morceau de fiche coupée
+const mainOf = (parts) =>
+  [...parts].sort((a, b) => (a.from || "").localeCompare(b.from || ""))
+    .find((s) => s.id === baseId(s.id)) || parts[0];
+
+// Nouvelle fiche dont le nom existe déjà : { groupId, live } (live = encore à la carte ou programmée → refus ;
+// sinon on reprend la fiche archivée au lieu d'en créer une deuxième), ou null si le nom est libre.
+export function nameConflict(list, draft, iso) {
+  const key = nameKey(draft);
+  if (!key) return null;
+  const parts = list.filter((s) => nameKey(s) === key && (!draft.id || baseId(s.id) !== baseId(draft.id)));
+  if (!parts.length) return null;
+  return { groupId: baseId(mainOf(parts).id), live: parts.some((s) => status(s, iso) !== "archive") };
+}
+
+// « Remettre à la carte » (ou nouvelle fiche au nom d'une archive) : toutes les fiches archivées de ce nom sont
+// fondues dans la fiche principale, qui sera republiée avec le même id. « archived » garde ses dates d'avant,
+// pour qu'un retrait avant parution la renvoie aux archives telle qu'elle était.
+export function reactivate(list, groupId) {
+  const main = list.find((s) => s.id === groupId);
+  if (!main) return { list, archived: null };
+  const key = nameKey(main);
+  const parts = list.filter((s) => nameKey(s) === key || baseId(s.id) === groupId);
+  const froms = parts.map((s) => s.from || null);
+  const untils = parts.map((s) => s.until || null);
+  const archived = {
+    from: froms.includes(null) ? null : froms.sort()[0],
+    until: untils.includes(null) ? null : untils.sort().at(-1),
+    etablissements: parts.length === 1 ? main.etablissements : inOrder(parts.flatMap(restaurantsOf)),
+  };
+  return { list: list.filter((s) => s.id === groupId || !parts.includes(s)), archived };
 }
 
 // Le contenu d'un plat (nom, texte, prix, photo, allergènes) est le même dans tous les morceaux d'une fiche coupée :
@@ -165,12 +212,13 @@ const inOrder = (slugs) => ALL_SLUGS.filter((r) => slugs.includes(r));
 export function archiveGroups(list, iso) {
   const groups = new Map();
   for (const s of list) {
-    const key = baseId(s.id);
+    const key = nameKey(s) || baseId(s.id); // même nom = même spéciale (y compris d'anciens doublons)
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(s);
   }
   const out = [];
-  for (const [id, parts] of groups) {
+  for (const parts of groups.values()) {
+    const id = baseId(mainOf(parts).id);
     const done = parts.filter((s) => status(s, iso) === "archive");
     if (!done.length) continue;
     const live = parts.filter((s) => status(s, iso) !== "archive");
