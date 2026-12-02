@@ -3,7 +3,7 @@
 // un service fermé ou privatisé ce jour-là (horaires de <body data-ouvertures>) masque l'événement : la fermeture l'emporte toujours.
 // Tout est calculé dans le navigateur à partir d'aujourd'hui (heure de Paris) : le calendrier ne vieillit pas entre deux mises en ligne.
 import { parisToday as parisTodayIso } from "./lib/dates.js";
-import { occursOn, restaurantsOn } from "./lib/recurrence.js";
+import { occursOn, restaurantsOn, serviceOf } from "./lib/recurrence.js";
 import { baseHours, dayInfo } from "./lib/ouvertures.js";
 
 {
@@ -44,7 +44,12 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
     function eventsOn(date) {
       const key = iso(date);
       return data.events
-        .map((e) => ({ ...e, restaurants: (hasHours ? restaurantsOn(e, key, ouvertures, e.restaurants) : occursOn(e, key) ? e.restaurants : []).filter((r) => shown().includes(r)) }))
+        .map((e) => {
+          const open = (hasHours ? restaurantsOn(e, key, ouvertures, e.restaurants) : occursOn(e, key) ? e.restaurants : []).filter((r) => shown().includes(r));
+          // Restaurants où l'événement a lieu d'habitude mais fermés ou privatisés ce jour-là (bloc « Réserver », grisés)
+          const closed = occursOn(e, key) ? e.restaurants.filter((r) => shown().includes(r) && !open.includes(r)) : [];
+          return { ...e, restaurants: open, closed };
+        })
         .filter((e) => e.restaurants.length);
     }
 
@@ -83,7 +88,17 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
     const where = (slugs) => slugs.map((s) => `<span class="cal-tag" style="--c:${restos[s].color}">${esc(restos[s].city)}</span>`).join("");
     // Réservation par téléphone : un bouton par restaurant où a lieu l'événement
     // Bloc refermable (croix) ; il réapparaît à chaque nouveau clic sur un événement, car le détail est redessiné
-    const book = (slugs) => `<div class="cal-book">
+    // « Établissement fermé le jeudi 24 décembre au soir » : sous la ligne grisée d'un restaurant fermé ce jour-là
+    function closedNote(slug, e, date) {
+      const info = dayInfo(ouvertures, slug, iso(date));
+      const svc = serviceOf(e);
+      const priv = info[svc] === "privatise";
+      const allDay = info.midi !== "ouvert" && info.soir !== "ouvert";
+      const day = date.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" });
+      if (lang === "en") return `${priv ? "Privately booked" : "Closed"} on ${day}${allDay ? "" : svc === "soir" ? " (evening)" : " (lunch)"}`;
+      return `Établissement ${priv ? "privatisé" : "fermé"} le ${day}${allDay ? "" : svc === "soir" ? " au soir" : " le midi"}`;
+    }
+    const book = (slugs, e, date) => `<div class="cal-book">
       <div class="cal-book-head">
         <p class="cal-book-title">${esc(root.dataset.bookTitle)}</p>
         <button type="button" class="cal-book-close" data-book-close aria-label="${esc(root.dataset.bookClose)}">&times;</button>
@@ -91,6 +106,10 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
       ${slugs.map((s) => `<a class="cal-book-row" href="tel:${restos[s].phoneIntl}" aria-label="${esc(root.dataset.bookLabel)} ${esc(restos[s].city)} : ${esc(restos[s].phone)}">
         <span class="cal-book-city"><span class="cal-dot" style="--c:${restos[s].color}"></span>${esc(restos[s].city)}</span>
         <span class="cal-book-phone"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg>${esc(restos[s].phone)}</span></a>`).join("")}
+      ${(e.closed || []).map((s) => `<div class="cal-book-row is-closed" aria-disabled="true">
+        <span class="cal-book-city"><span class="cal-dot" style="--c:${restos[s].color}"></span>${esc(restos[s].city)}</span>
+        <span class="cal-book-phone"></span></div>
+        <p class="cal-book-closed small">${esc(closedNote(s, e, date))}</p>`).join("")}
       <p class="muted small">${esc(root.dataset.bookNote)}</p>
     </div>`;
     const longDate = (d) => cap(d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long" }));
@@ -151,7 +170,7 @@ import { baseHours, dayInfo } from "./lib/ouvertures.js";
           <h4>${e.icon ? `<span class="ev-ic">${svg(e.icon, 18)}</span>` : ""}${esc(t(e.name))}${e.time ? ` <span class="muted">· ${esc(t(e.time))}</span>` : ""}</h4>
           ${e.desc ? `<p class="muted">${esc(t(e.desc))}</p>` : ""}
           <p class="cal-where">${where(e.restaurants)}</p>
-          ${selected >= today ? book(e.restaurants) : ""}
+          ${selected >= today ? book(e.restaurants, e, selected) : ""}
           ${reviews(e)}
         </article>`).join("");
       startTickers();
