@@ -26,24 +26,24 @@
         "srcSmall": "/assets/img/photos/t1-ext-1-800.jpg"
       },
       {
-        "src": "/assets/img/photos/t1-int-1-800.jpg",
+        "src": "/assets/img/photos/t1-int-4-800.jpg",
         "alt": {
-          "fr": "La salle du Tri-Ann à Moussy-le-Neuf",
-          "en": "The dining room at Tri-Ann, Moussy-le-Neuf"
+          "fr": "La salle du Tri-Ann à Moussy-le-Neuf, côté bar",
+          "en": "The dining room at Tri-Ann, Moussy-le-Neuf, by the bar"
         }
       },
       {
-        "src": "/assets/img/photos/t1-int-3-800.jpg",
+        "src": "/assets/img/photos/t1-int-5-800.jpg",
         "alt": {
-          "fr": "La salle du Tri-Ann à Moussy-le-Neuf",
-          "en": "The dining room at Tri-Ann, Moussy-le-Neuf"
+          "fr": "La salle du Tri-Ann à Moussy-le-Neuf, côté vitrine",
+          "en": "The dining room at Tri-Ann, Moussy-le-Neuf, by the front window"
         }
       },
       {
-        "src": "/assets/img/photos/t1-mur-2-800.jpg",
+        "src": "/assets/img/photos/t1-int-6-800.jpg",
         "alt": {
-          "fr": "Le mur de bouteilles du Tri-Ann à Moussy-le-Neuf",
-          "en": "The bottle wall at Tri-Ann, Moussy-le-Neuf"
+          "fr": "Le comptoir et la cave à vins du Tri-Ann à Moussy-le-Neuf",
+          "en": "The counter and wine shelves at Tri-Ann, Moussy-le-Neuf"
         }
       }
     ],
