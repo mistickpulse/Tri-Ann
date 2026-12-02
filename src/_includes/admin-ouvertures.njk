@@ -167,7 +167,9 @@ $("[data-ov-restos]").addEventListener("click", (e) => {
   try { localStorage.setItem("triann-ouvertures-resto", slug); } catch { /* navigation privée */ }
   habEdit = null;
   renderRestos(); renderLists(); renderHab();
-  if (!editingId) renderForm(null);
+  // Formulaire encore vierge : il suit le restaurant choisi ; sinon la saisie en cours est gardée
+  const f = form();
+  if (!editingId && !f.querySelector("[data-from]")?.value && !f.querySelector("[data-msg]")?.value) renderForm(null);
 });
 
 // ---------- Publication ----------
@@ -176,8 +178,9 @@ async function publishOp(message, op, button) {
   const out = await A.publish(`Ouvertures : ${message}`, async (read) => {
     const fresh = (await read(PATH)) || empty();
     fresh.habituels ||= []; fresh.exceptions ||= [];
+    const before = new Set(validateOuvertures(fresh)); // entrées déjà invalides (saisie à la main) : ignorées au build, ne bloquent pas
     op(fresh);
-    const errs = validateOuvertures(fresh);
+    const errs = validateOuvertures(fresh).filter((m) => !before.has(m));
     if (errs.length) throw Object.assign(new Error(errs.join("\n")), { userMessage: `Publication impossible : ${errs[0]}` });
     return [{ path: PATH, json: fresh }];
   }, { button });
@@ -344,7 +347,7 @@ function renderPreview() {
         const slots = after.slots.filter((x) => (k === "midi") === isLunch(x));
         if (after[k] === "privatise") return `${k} : <span class="off">privatisé</span>`;
         if (!slots.length) return `${k} : <span class="${baseHours(data, s, d).some((x) => (k === "midi") === isLunch(x)) ? "off" : "usual"}">fermé</span>`;
-        return slots.map(slotText).join(" · ");
+        return esc(slots.map(slotText).join(" · "));
       }).join(" · ");
       if (e.type === "horaires" && n > 1) {
         const ks = ["midi", "soir"].filter((k) => e.hours[k] && after[k] !== "ouvert" && !baseHours(data, s, d).some((x) => (k === "midi") === isLunch(x)));
@@ -415,6 +418,8 @@ root.addEventListener("input", (ev) => {
 root.addEventListener("change", (ev) => {
   const f = form();
   if (!f.contains(ev.target)) return;
+  // « Les 3 » : le socle coche les cases dans un écouteur du document, appelé après celui-ci
+  if (ev.target.matches("[data-all]")) { setTimeout(() => { if (!touchedTimes) prefillTimes(); updateForm(); }); return; }
   if ((ev.target.matches("input[name=ov-kind]") || ev.target.matches("[data-from]") || ev.target.closest("[data-resto-picker]")) && !touchedTimes) prefillTimes();
   if (ev.target.matches("input[name=ov-kind]") && ev.target.value === "ouverture") {
     const u = f.querySelector("[data-until]"); u.value = f.querySelector("[data-from]").value; u.dataset.auto = "1";
@@ -431,11 +436,11 @@ root.addEventListener("click", async (ev) => {
     form().querySelector("[data-errors]").innerHTML = errs.map((m) => `<li>${esc(m)}</li>`).join("");
     if (errs.length) return;
     const editing = editingId;
-    if (!editing) e.id = newId(e, data.exceptions);
-    if (!e.message) e.message = ""; if (!e.message_en) e.message_en = "";
     const out = await publishOp(`${commitText(e)} (${cap(citiesText(e.etablissements))})`, (fresh) => {
-      const i = fresh.exceptions.findIndex((x) => x.id === (editing || e.id));
-      if (i >= 0) fresh.exceptions[i] = e; else fresh.exceptions.push(e);
+      // Nouvelle exception : id choisi sur l'état frais du dépôt (jamais celui d'une entrée publiée entre-temps par un collègue)
+      const i = editing ? fresh.exceptions.findIndex((x) => x.id === editing) : -1;
+      if (i >= 0) fresh.exceptions[i] = { ...e, id: editing };
+      else fresh.exceptions.push({ ...e, id: editing || newId(e, fresh.exceptions) });
     }, b);
     if (out) { editingId = null; renderForm(null); renderLists(); }
     return;
@@ -494,6 +499,7 @@ function renderHab() {
   const planned = data.habituels.filter((h) => concerns(h, slug) && h.from && h.from > today).sort((a, b) => a.from.localeCompare(b.from));
   const editing = habEdit && data.habituels.find((h) => h.id === habEdit.id);
   const week = editing ? weekHours(data, slug, editing.from) : weekHours(data, slug, today);
+  shownWeek = week;
   const one = (slots, k) => slots.find((x) => (k === "midi") === isLunch(x));
   const extra = DAY_ORDER.some((d) => week[d].filter(isLunch).length > 1 || week[d].filter((x) => !isLunch(x)).length > 1);
   const cell = (d, k) => {
@@ -501,15 +507,15 @@ function renderHab() {
     const v = s || DEFAULT[k];
     return `<div class="slot" data-day="${d}" data-k="${k}">
       <label class="check"><input type="checkbox" data-on ${s ? "checked" : ""}> ${k === "midi" ? "Midi" : "Soir"}</label>
-      <span class="hrs"><input type="time" step="900" data-a value="${v[0]}" aria-label="${DAY_FR[d]} ${k} : début"> à
-      <input type="time" step="900" data-b value="${v[1]}" aria-label="${DAY_FR[d]} ${k} : fin"></span><span class="shut">fermé</span></div>`;
+      <span class="hrs"><input type="time" step="900" data-a value="${esc(v[0])}" aria-label="${DAY_FR[d]} ${k} : début"> à
+      <input type="time" step="900" data-b value="${esc(v[1])}" aria-label="${DAY_FR[d]} ${k} : fin"></span><span class="shut">fermé</span></div>`;
   };
   const mode = editing ? "from" : "now";
   box.innerHTML = `
     <h2>Horaires habituels · ${esc(cityOf(slug))}</h2>
     <p class="muted">${editing ? `Horaires programmés à partir du <b>${esc(withYear(editing.from))}</b>.` : current?.from ? `En vigueur depuis le ${esc(withYear(current.from))}.` : "En vigueur aujourd'hui."}
       Décocher un service pour le fermer chaque semaine (fermeture à minuit : fin à 00:00).</p>
-    ${extra ? `<p class="note warn">Certains jours ont plusieurs créneaux par service : seul le premier est modifiable ici.</p>` : ""}
+    ${extra ? `<p class="note warn">Certains jours ont plusieurs créneaux par service : seul le premier est modifiable ici, les autres sont gardés (décocher le service les supprime).</p>` : ""}
     <div class="week" data-week>
       ${DAY_ORDER.map((d) => `<div class="day"><b>${DAY_FR[d]}</b>${cell(d, "midi")}${cell(d, "soir")}</div>`).join("")}
     </div>
@@ -528,6 +534,7 @@ function renderHab() {
       <div class="actions"><button class="btn small" type="button" data-hab-edit>Voir / modifier</button><button class="btn small danger" type="button" data-hab-del>Supprimer</button></div></li>`).join("")}</ul>` : ""}`;
 }
 
+let shownWeek = null; // horaires affichés dans la grille (pour garder les créneaux en plus non affichés)
 function readWeek() {
   const hours = {}, errs = [];
   for (const d of DAY_ORDER) {
@@ -541,6 +548,8 @@ function readWeek() {
       if (k === "midi" && a >= "16:00") errs.push(`${DAY_FR[d]} midi : doit commencer avant 16:00.`);
       if (k === "soir" && a < "16:00") errs.push(`${DAY_FR[d]} soir : doit commencer à 16:00 ou après.`);
       hours[d].push([a, b]);
+      // Créneaux supplémentaires de ce service (non affichés) : conservés tant que le service reste coché
+      hours[d].push(...(shownWeek?.[d] || []).filter((x) => (k === "midi") === isLunch(x)).slice(1));
     }
   }
   return { hours, errs };
