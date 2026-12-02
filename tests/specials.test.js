@@ -11,7 +11,7 @@ const TODAY = "2026-12-02";
 
 const sp = (over = {}) => ({
   id: "potimarron", type: "salee", name: "La Potimarron", description: "Galette", description_en: "",
-  price: null, image: null, allergens: null, etablissements: ["moussy-le-neuf", "lagny-le-sec"],
+  price: null, image: "/assets/img/speciales/test.jpg", allergens: null, etablissements: ["moussy-le-neuf", "lagny-le-sec"],
   from: null, until: null, ...over,
 });
 
@@ -513,4 +513,12 @@ test("withdraw : une spéciale commencée aujourd'hui garde des dates valides", 
   const out = withdraw([sp({ id: "n", from: TODAY })], "n", TODAY);
   assert.deepEqual(validateSpecial(out[0], SLUGS), []);
   assert.equal(status(out[0], TODAY), "archive");
+});
+
+test("validateSpecial : pas de publication sans photo (la bibliothèque seule l'accepte)", () => {
+  const scheduled = sp({ id: "r", name: "La Raclette", image: null, from: "2026-12-10", etablissements: ["moussy-le-neuf"] });
+  assert.ok(validateSpecial(scheduled, SLUGS).some((e) => /photo/i.test(e)));
+  assert.deepEqual(validateSpecial({ ...scheduled, image: "/assets/img/speciales/r-abc.jpg" }, SLUGS), []);
+  const libraryOnly = { ...scheduled, from: null, until: null, etablissements: [] };
+  assert.ok(!validateSpecial(libraryOnly, SLUGS).some((e) => /photo/i.test(e)));
 });

@@ -10,6 +10,7 @@
   .sp-filters { display: flex; flex-wrap: wrap; gap: 4px; background: var(--bg2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
   .sp-filters button { border: 0; background: none; color: var(--muted); border-radius: 999px; padding: .3em .8em; cursor: pointer; font-weight: 600; }
   .sp-filters button[aria-pressed="true"] { background: var(--accent); color: #141110; }
+  .sp-search { flex: 1 1 200px; max-width: 320px; border-radius: 999px; }
   .sp-lib { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
   .sp-item { display: grid; grid-template-columns: auto 56px 1fr; gap: 2px 10px; align-items: center; background: var(--bg2); border: 1px solid var(--line); border-radius: 12px; padding: 6px 8px 6px 4px; cursor: pointer; }
   .sp-item[aria-selected="true"] { border-color: var(--accent); }
@@ -27,6 +28,8 @@
   .sp-none { color: var(--muted); font-size: .85rem; margin: 0; }
   .sp-multi { border: 2px dashed var(--line); border-radius: 12px; padding: 12px; text-align: center; color: var(--muted); font-weight: 600; display: flex; gap: 8px; align-items: center; justify-content: center; }
   .sp-multi svg { width: 22px; height: 22px; }
+  .sp-today { border: 1px dashed var(--accent); border-radius: 10px; padding: 8px 10px; color: var(--ink); }
+  .sp-today input { width: 18px; height: 18px; flex: none; }
   .sp-queues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
   @media (max-width: 860px) { .sp-queues { grid-template-columns: 1fr; } }
   .sp-queue { border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); padding: 10px; display: grid; gap: 6px; align-content: start; }
@@ -98,6 +101,7 @@
         <button type="button" data-filter="sucree" aria-pressed="false">Sucrées</button>
         <button type="button" data-filter="cocktail" aria-pressed="false">Cocktails</button>
       </div>
+      <input class="sp-search" type="search" placeholder="Rechercher (nom, ingrédient…)" aria-label="Rechercher une spéciale" data-sp-search>
       <button class="btn small primary" type="button" data-sp-new>+ Nouvelle spéciale</button>
     </div>
     <p class="muted">Toutes les spéciales, une seule fois chacune (archives comprises). Glisser <b>⠿</b> vers le haut dans la file d'un restaurant, ou le pictogramme « plusieurs restaurants » sur la zone du même nom, sous les files. Sur téléphone : toucher une spéciale puis « Programmer ».</p>
@@ -126,6 +130,8 @@ const $ = (s, el = root) => el.querySelector(s);
 let A;                    // window.TriAnnAdmin (socle)
 let list = [];            // specialites.json → specialites
 let filter = "";          // bibliothèque : type affiché
+let search = "";          // bibliothèque : texte recherché (nom, description, sans accents ni majuscules)
+const fold = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 let selected = null;      // bibliothèque : carte touchée (affiche « Programmer »)
 let dialogState = null;   // fenêtre ouverte
 const localImages = new Map(); // mode essai : les photos ne sont pas enregistrées, on garde l'aperçu ici
@@ -162,7 +168,10 @@ function stateText(it) {
   return `<small>Archivée</small>`;
 }
 function renderLibrary() {
-  const items = libraryItems(list, today()).filter((it) => !filter || it.special.type === filter);
+  const words = fold(search).split(/\s+/).filter(Boolean);
+  const items = libraryItems(list, today())
+    .filter((it) => !filter || it.special.type === filter)
+    .filter((it) => { const text = fold(`${it.special.name} ${it.special.description || ""} ${it.special.description_en || ""}`); return words.every((w) => text.includes(w)); });
   $("[data-sp-lib]").innerHTML = items.map((it) => {
     const s = it.special;
     return `<li class="sp-item" data-item="${A.esc(it.id)}" aria-selected="${selected === it.id}">
@@ -176,15 +185,13 @@ function renderLibrary() {
       ${stateText(it)}
       <span class="acts"><button class="btn small" type="button" data-content="${A.esc(it.id)}">Modifier</button><button class="btn small primary" type="button" data-program="${A.esc(it.id)}">Programmer</button></span>
     </li>`;
-  }).join("") || `<li class="sp-none">Aucune spéciale${filter ? " de ce type" : ""}.</li>`;
+  }).join("") || `<li class="sp-none">Aucune spéciale${search ? ` pour « ${A.esc(search)} »` : ""}${filter ? " de ce type" : ""}.</li>`;
 }
 
 // ---------- Files des restaurants ----------
 function entry(s, slug, later) {
   const when = later ? `à partir du ${day(s.from, true)}${s.until ? ` · jusqu'au ${day(s.until, true)}` : ""}` : s.until ? `jusqu'au ${day(s.until, true)}` : "";
-  const others = restaurantsOf(s).filter((r) => r !== slug);
-  const shared = others.length ? `${when ? " · " : ""}aussi à ${A.esc(cities(others))}` : "";
-  return `<div class="sp-entry${later ? " later" : ""}"><b>${A.esc(s.name)}</b>${when || shared ? `<small>${when}${shared}</small>` : ""}
+  return `<div class="sp-entry${later ? " later" : ""}"><b>${A.esc(s.name)}</b>${when ? `<small>${when}</small>` : ""}
     <span class="acts"><button class="btn small" type="button" data-dates="${A.esc(s.id)}">Changer la date</button><button class="btn small danger" type="button" data-remove="${A.esc(s.id)}" data-slug="${slug}">Retirer</button></span></div>`;
 }
 function renderQueues() {
@@ -386,6 +393,7 @@ function openSchedule(groupId, slug, preset = []) {
       ${fixed ? `<p class="sp-where">Restaurant : <b>${A.esc(city(slug))}</b></p>` : A.restaurantPicker("sp-sched", preset, "Restaurants")}
       <div class="row"><label class="f">À partir du<input data-k="from" type="date" value="${addDays(today(), 1)}"></label>
       <label class="f">Jusqu'au (facultatif)<input data-k="until" type="date"></label></div>
+      <label class="check sp-today"><input type="checkbox" data-today> <span><b>Publier aujourd'hui</b> · en ligne d'ici 2 à 3 minutes, à la place de la spéciale remplacée</span></label>
       <fieldset class="sp-replace" data-replace-box hidden></fieldset>
     </div><div data-preview></div></div>
     <ul class="sp-errs" data-errs role="alert" hidden></ul>
@@ -497,6 +505,7 @@ async function removeAt(id, slug, button) {
 // ---------- Événements ----------
 function wire() {
   root.querySelector("[data-multi-icon]").innerHTML = MULTI_SVG;
+  root.querySelector("[data-sp-search]").addEventListener("input", (e) => { search = e.target.value.trim(); renderLibrary(); });
   root.addEventListener("click", (e) => {
     if (dlg.contains(e.target)) return; // la fenêtre a ses propres écouteurs
     const b = e.target.closest("button");
@@ -524,6 +533,12 @@ function wire() {
     const st = dialogState;
     if (!st) return;
     if (e.target.matches("[data-replace]")) { st.choices.set(e.target.dataset.replace, e.target.checked); return; }
+    // « Publier aujourd'hui » : début = aujourd'hui (champ date bloqué), décoché = retour à demain
+    if (e.target.matches("[data-today]")) {
+      const from = $("[data-k=from]", dlg);
+      from.value = e.target.checked ? today() : addDays(today(), 1);
+      from.disabled = e.target.checked;
+    }
     if (e.target.matches("[data-file]")) {
       const file = e.target.files[0];
       if (file) try { st.photo = await A.compressImage(file); } catch (err) { e.target.value = ""; A.toast(err.userMessage || "Photo illisible.", "ko"); }

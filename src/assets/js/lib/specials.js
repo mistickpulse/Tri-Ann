@@ -263,6 +263,7 @@ export function validateSpecial(s, allowedSlugs = ALL_SLUGS) {
   if (isLibraryOnly(s)) return errors; // bibliothèque seule : ni restaurant ni date à vérifier
   const etabs = s.etablissements || [];
   if (!etabs.length) errors.push("Choisis au moins un restaurant.");
+  if (!String(s.image || "").trim()) errors.push("Ajoute une photo à cette spéciale (bouton « Modifier » dans la bibliothèque) avant de la publier : pas de publication sans photo.");
   else if (etabs.some((e) => e !== "tous" && !allowedSlugs.includes(e))) errors.push("Restaurant inconnu.");
   if (s.price !== null && s.price !== undefined && s.price !== "" && !(typeof s.price === "number" && s.price > 0))
     errors.push("Le prix doit être un nombre positif.");
