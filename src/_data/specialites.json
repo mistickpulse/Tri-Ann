@@ -287,8 +287,10 @@
         "oeufs",
         "fruits-a-coque"
       ],
-      "etablissements": [],
-      "from": null,
+      "etablissements": [
+        "saint-maximin"
+      ],
+      "from": "2026-12-03",
       "until": null
     }
   ]
