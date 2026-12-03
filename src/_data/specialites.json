@@ -236,6 +236,21 @@
       ],
       "from": "2026-10-05",
       "until": "2026-12-02"
+    },
+    {
+      "id": "savoyarde--2026-12-03",
+      "type": "salee",
+      "name": "La Savoyarde",
+      "description": "Galette de sarrasin, reblochon fondu, oignons caramélisés, pommes de terre et jambon serrano.",
+      "description_en": "Buckwheat galette with melted reblochon, caramelised onions, potatoes and serrano ham.",
+      "price": null,
+      "image": "/assets/img/galette-sarasin.jpg",
+      "allergens": null,
+      "etablissements": [
+        "lagny-le-sec"
+      ],
+      "from": "2026-12-03",
+      "until": "2026-12-24"
     }
   ]
 }
