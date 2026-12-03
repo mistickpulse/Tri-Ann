@@ -309,6 +309,21 @@
       "etablissements": [],
       "from": null,
       "until": null
+    },
+    {
+      "id": "savoyarde--2026-12-03-2",
+      "type": "salee",
+      "name": "La Savoyarde",
+      "description": "Galette de sarrasin, reblochon fondu, oignons caramélisés, pommes de terre et jambon serrano.",
+      "description_en": "Buckwheat galette with melted reblochon, caramelised onions, potatoes and serrano ham.",
+      "price": null,
+      "image": "/assets/img/speciales/savoyarde-1lyhy9g1ro.jpg",
+      "allergens": null,
+      "etablissements": [
+        "moussy-le-neuf"
+      ],
+      "from": "2026-12-03",
+      "until": null
     }
   ]
 }
