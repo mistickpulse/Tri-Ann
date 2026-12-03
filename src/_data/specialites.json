@@ -296,6 +296,19 @@
       ],
       "from": "2026-12-03",
       "until": null
+    },
+    {
+      "id": "cram-belly",
+      "type": "cocktail",
+      "name": "Cram'belly",
+      "description": "Sirop de cannelle maison, jus de citron, cranberry, ginger ale",
+      "description_en": "Cinnamon syrup, lemon juice, cranberry juice, ginger ale",
+      "price": null,
+      "image": null,
+      "allergens": null,
+      "etablissements": [],
+      "from": null,
+      "until": null
     }
   ]
 }
