@@ -87,11 +87,17 @@
       "id": "dame-helene",
       "type": "sucree",
       "name": "La Dame Hélène",
-      "description": "Crêpe roulée, poire pochée au sirop vanillé, chocolat maison, chantilly maison et amandes effilées grillées.",
+      "description": "Crêpe roulée, Poire pochée au sirop, Chocolat maison, Chantilly maison et Amandes effilées grillées.",
       "description_en": "Rolled crêpe, pear poached in vanilla syrup, homemade chocolate, whipped cream and toasted flaked almonds.",
       "price": null,
-      "image": "/assets/img/speciales/dame-helene-07w5q7f0q2.jpg",
-      "allergens": null,
+      "image": "/assets/img/speciales/dame-helene-1owsr8w08j.jpg",
+      "allergens": [
+        "gluten",
+        "oeufs",
+        "arachides",
+        "lait",
+        "fruits-a-coque"
+      ],
       "etablissements": [
         "lagny-le-sec"
       ],
