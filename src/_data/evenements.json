@@ -15,8 +15,14 @@
       "icon": "mic",
       "avis": "karaok",
       "image": null,
-      "etablissements": ["lagny-le-sec", "saint-maximin"],
-      "rythme": { "type": "hebdo", "day": "thu" },
+      "etablissements": [
+        "lagny-le-sec",
+        "saint-maximin"
+      ],
+      "rythme": {
+        "type": "hebdo",
+        "day": "thu"
+      },
       "from": null,
       "until": null,
       "skip": []
@@ -35,8 +41,13 @@
       "start": "19:00",
       "icon": "party",
       "image": null,
-      "etablissements": ["saint-maximin"],
-      "rythme": { "type": "date", "date": "2026-10-15" },
+      "etablissements": [
+        "saint-maximin"
+      ],
+      "rythme": {
+        "type": "date",
+        "date": "2026-10-15"
+      },
       "from": null,
       "until": null,
       "skip": []
@@ -55,7 +66,10 @@
       "start": null,
       "icon": "guitar",
       "image": null,
-      "etablissements": ["lagny-le-sec", "saint-maximin"],
+      "etablissements": [
+        "lagny-le-sec",
+        "saint-maximin"
+      ],
       "rythme": {
         "type": "texte",
         "recurring": "Régulièrement, dates annoncées sur nos réseaux et ici",
@@ -63,6 +77,31 @@
       },
       "from": null,
       "until": "2026-12-01",
+      "skip": []
+    },
+    {
+      "id": "concert-leorphee",
+      "kind": "evenement",
+      "name": "Concert Léorphée",
+      "name_en": "",
+      "short": "Concert Léorphée",
+      "short_en": "",
+      "description": "Duo Guitare voix",
+      "description_en": "",
+      "time": "Dès 19h30",
+      "time_en": "From 7:30 pm",
+      "start": "19:30",
+      "icon": "music",
+      "image": "/assets/img/evenements/concert-leorphee-07jnc1a1p8.jpg",
+      "etablissements": [
+        "lagny-le-sec"
+      ],
+      "rythme": {
+        "type": "date",
+        "date": "2026-12-05"
+      },
+      "from": null,
+      "until": null,
       "skip": []
     }
   ]
