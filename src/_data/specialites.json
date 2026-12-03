@@ -17,8 +17,7 @@
       ],
       "allergensInferred": true,
       "etablissements": [
-        "moussy-le-neuf",
-        "lagny-le-sec"
+        "moussy-le-neuf"
       ],
       "from": "2026-10-05",
       "until": null
@@ -215,6 +214,28 @@
       ],
       "from": "2026-12-01",
       "until": "2026-12-01"
+    },
+    {
+      "id": "potimarron--2026-12-03",
+      "type": "salee",
+      "name": "La Potimarron",
+      "description": "Galette de sarrasin gratinée à la tome fondue, poêlée de potimarron et de châtaignes, pommes de terre sautées, crémeux aux champignons, ciboulette et brisures de châtaignes. Servie avec une salade.",
+      "description_en": "Buckwheat galette topped with melted tomme cheese, pan-fried red kuri squash and chestnuts, sautéed potatoes, mushroom cream, chives and crushed chestnuts. Served with a salad.",
+      "price": null,
+      "image": "/assets/img/speciales/potimarron.jpg",
+      "allergens": [
+        "soja",
+        "lait",
+        "moutarde",
+        "sesame",
+        "sulfites"
+      ],
+      "allergensInferred": true,
+      "etablissements": [
+        "lagny-le-sec"
+      ],
+      "from": "2026-10-05",
+      "until": "2026-12-02"
     }
   ]
 }
