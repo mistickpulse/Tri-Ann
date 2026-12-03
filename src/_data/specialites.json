@@ -268,9 +268,11 @@
       "price": 11.9,
       "image": "/assets/img/speciales/le-gin-gle-bells-1gqhu4w0fc.jpg",
       "allergens": [],
-      "etablissements": [],
-      "from": null,
-      "until": null
+      "etablissements": [
+        "lagny-le-sec"
+      ],
+      "from": "2026-12-03",
+      "until": "2026-12-24"
     }
   ]
 }
