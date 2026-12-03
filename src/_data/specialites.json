@@ -95,8 +95,15 @@
       "etablissements": [
         "lagny-le-sec"
       ],
-      "from": "2026-12-01",
-      "until": "2026-12-01"
+      "from": "2026-12-03",
+      "until": "2026-12-24",
+      "archived": {
+        "from": "2026-12-01",
+        "until": "2026-12-01",
+        "etablissements": [
+          "lagny-le-sec"
+        ]
+      }
     },
     {
       "id": "kurunen",
