@@ -284,6 +284,19 @@
       },
       "message": "",
       "message_en": ""
+    },
+    {
+      "id": "2026-12-29-moussy-le-neuf-lagny-le-sec-ferme",
+      "etablissements": [
+        "moussy-le-neuf",
+        "lagny-le-sec"
+      ],
+      "from": "2026-12-29",
+      "until": "2026-12-29",
+      "type": "ferme",
+      "service": "journee",
+      "message": "",
+      "message_en": ""
     }
   ]
 }
