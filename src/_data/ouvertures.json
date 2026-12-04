@@ -248,12 +248,18 @@
     {
       "id": "2027-01-02-saint-maximin-ferme",
       "etablissements": [
-        "tous"
+        "lagny-le-sec"
       ],
       "from": "2027-01-02",
       "until": "2027-01-02",
-      "type": "ferme",
-      "service": "journee",
+      "type": "horaires",
+      "hours": {
+        "midi": null,
+        "soir": [
+          "19:00",
+          "22:00"
+        ]
+      },
       "message": "",
       "message_en": ""
     },
