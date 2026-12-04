@@ -304,6 +304,19 @@
       "service": "journee",
       "message": "",
       "message_en": ""
+    },
+    {
+      "id": "2027-01-02-moussy-le-neuf-saint-maximin-ferme",
+      "etablissements": [
+        "moussy-le-neuf",
+        "saint-maximin"
+      ],
+      "from": "2027-01-02",
+      "until": "2027-01-02",
+      "type": "ferme",
+      "service": "journee",
+      "message": "",
+      "message_en": ""
     }
   ]
 }
