@@ -300,9 +300,9 @@
     {
       "id": "cram-belly",
       "type": "cocktail",
-      "name": "Cram'belly",
-      "description": "Sirop de cannelle maison, jus de citron, cranberry, cidre ou jus de pomme pétillant",
-      "description_en": "Cinnamon syrup, lemon juice, cranberry juice, ginger ale",
+      "name": "Belly Christmas",
+      "description": "Sirop de cannelle maison, jus de citron, cranberry, cidre ou jus de pomme",
+      "description_en": "Cinnamon syrup, lemon juice, cranberry juice, cider",
       "price": null,
       "image": null,
       "allergens": null,
