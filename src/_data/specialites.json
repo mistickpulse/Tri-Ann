@@ -306,8 +306,10 @@
       "price": null,
       "image": "/assets/img/speciales/cram-belly-06m11vt0f9.jpg",
       "allergens": null,
-      "etablissements": [],
-      "from": null,
+      "etablissements": [
+        "saint-maximin"
+      ],
+      "from": "2026-12-05",
       "until": null
     },
     {
