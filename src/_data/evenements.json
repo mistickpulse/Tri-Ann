@@ -103,6 +103,31 @@
       "from": null,
       "until": null,
       "skip": []
+    },
+    {
+      "id": "duo-guitare-voix",
+      "kind": "evenement",
+      "name": "Duo Guitare / Voix",
+      "name_en": "",
+      "short": "Duo Guitare / Voix",
+      "short_en": "",
+      "description": "Morgane Band et Dom's Production sur scène pour un duo Guitare / Voix de 19h30 à 21h30",
+      "description_en": "",
+      "time": "Dès 19h30",
+      "time_en": "From 7:30 pm",
+      "start": "19:30",
+      "icon": "music",
+      "image": "/assets/img/evenements/duo-guitare-voix-064zdfc1en.jpg",
+      "etablissements": [
+        "lagny-le-sec"
+      ],
+      "rythme": {
+        "type": "date",
+        "date": "2026-12-12"
+      },
+      "from": null,
+      "until": null,
+      "skip": []
     }
   ]
 }
