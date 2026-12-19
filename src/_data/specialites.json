@@ -208,10 +208,17 @@
       "image": "/assets/img/speciales/tatin.jpg",
       "allergens": null,
       "etablissements": [
-        "moussy-le-neuf"
+        "saint-maximin"
       ],
-      "from": "2026-10-05",
-      "until": "2026-12-01"
+      "from": "2026-12-19",
+      "until": null,
+      "archived": {
+        "from": "2026-10-05",
+        "until": "2026-12-01",
+        "etablissements": [
+          "moussy-le-neuf"
+        ]
+      }
     },
     {
       "id": "framboyant",
